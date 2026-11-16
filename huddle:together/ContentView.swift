@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ContentView: View {
     // A single saved JSON value keeps the profile, membership and messages together.
+    //hi
     @AppStorage("huddle.localData.v1") private var savedData = Data()
     @State private var data = LocalData()
     @State private var loaded = false
