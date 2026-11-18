@@ -6,6 +6,9 @@
 -- Auth → Email: turn off "Confirm email" so a new account can sign in immediately.
 -- Make a moderator with:
 --   update public.profiles set role = 'moderator' where id = '<user uuid>';
+-- Deploy supabase/functions/delete-account. It uses the service role already
+-- available to Edge Functions. An existing database also needs
+-- supabase/migrations/20261118_delete_account_message_author.sql.
 
 create table if not exists public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
@@ -46,7 +49,7 @@ create table if not exists public.memberships (
 create table if not exists public.messages (
   id uuid primary key,
   huddle_id text not null references public.huddles (id),
-  author_id uuid not null references public.profiles (id),
+  author_id uuid references public.profiles (id) on delete set null,
   author_name text not null,
   text text not null check (char_length(text) between 1 and 2000),
   reply_to uuid references public.messages (id),

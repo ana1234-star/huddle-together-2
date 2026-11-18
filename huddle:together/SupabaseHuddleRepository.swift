@@ -64,6 +64,24 @@ final class SupabaseHuddleRepository: HuddleRepository {
         defaults.removeObject(forKey: cacheKey)
     }
 
+    func deleteAccount() async throws {
+        let supabase = try connectedClient()
+        do {
+            try await supabase.functions.invoke("delete-account")
+        } catch {
+            repositoryLog.error("Account deletion failed: \(error.localizedDescription, privacy: .public)")
+            throw HuddleRepositoryError.accountDeletionFailed
+        }
+        listenTask?.cancel()
+        listenTask = nil
+        defaults.removeObject(forKey: cacheKey)
+        do {
+            try await supabase.auth.signOut()
+        } catch {
+            repositoryLog.error("Local sign-out after account deletion failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
     func loadAccount() async throws -> AccountSnapshot {
         let supabase = try connectedClient()
         let userID = try await supabase.auth.session.user.id
@@ -442,7 +460,7 @@ private struct MembershipGrowthUpdate: Encodable {
 private struct MessageRow: Decodable {
     let id: UUID
     let huddleId: String
-    let authorId: UUID
+    let authorId: UUID?
     let authorName: String
     let text: String
     let replyTo: UUID?
@@ -460,8 +478,8 @@ private struct MessageRow: Decodable {
             id: id,
             author: authorName,
             text: text,
-            isMine: authorId == currentUserID,
-            authorID: authorId.uuidString,
+            isMine: authorId != nil && authorId == currentUserID,
+            authorID: authorId?.uuidString,
             replyTo: replyTo
         )
     }

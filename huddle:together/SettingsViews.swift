@@ -3,6 +3,8 @@ import SwiftUI
 struct SettingsView: View {
     @Binding var data: LocalData
     @EnvironmentObject private var session: HuddleSession
+    @State private var confirmDelete = false
+    @State private var isDeletingAccount = false
 
     var body: some View {
         Form {
@@ -51,7 +53,23 @@ struct SettingsView: View {
                 Button("Sign out", role: .destructive) {
                     Task { await session.signOut() }
                 }
+                Button("Delete Account", role: .destructive) {
+                    confirmDelete = true
+                }
+                .disabled(isDeletingAccount)
             }
+        }
+        .alert("Delete Account", isPresented: $confirmDelete) {
+            Button("Cancel", role: .cancel) {}
+            Button("Delete Account", role: .destructive) {
+                isDeletingAccount = true
+                Task {
+                    await session.deleteAccount()
+                    isDeletingAccount = false
+                }
+            }
+        } message: {
+            Text("Deleting your account is permanent. Your profile, avatar, and personal details are removed.")
         }
         .scrollContentBackground(.hidden)
         .navigationTitle("Settings").huddleScreen()

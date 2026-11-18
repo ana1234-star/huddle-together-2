@@ -89,15 +89,30 @@ final class HuddleSession: ObservableObject {
     func signOut() async {
         do {
             try await repository.signOut()
-            userID = nil
-            data = LocalData()
-            membersByHuddle = [:]
-            role = "member"
-            phase = .signedOut
-            errorMessage = nil
+            clearAccount()
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    /// Deletes the signed-in account. A failure leaves the person signed in.
+    func deleteAccount() async {
+        do {
+            try await repository.deleteAccount()
+            clearAccount()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Returns the app to the signed-out screen with an empty account.
+    private func clearAccount() {
+        userID = nil
+        data = LocalData()
+        membersByHuddle = [:]
+        role = "member"
+        phase = .signedOut
+        errorMessage = nil
     }
 
     /// Saves the finished profile. The app stays on onboarding when the save fails.
