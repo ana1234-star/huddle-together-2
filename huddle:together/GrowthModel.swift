@@ -86,7 +86,7 @@ struct LocalReport: Identifiable, Codable, Equatable {
 }
 
 extension LocalData {
-    static let localMemberID = "local-user"
+    static var localMemberID = "local-user"
 
     mutating func join(_ huddle: Huddle) {
         joined.insert(huddle.id)
@@ -174,22 +174,4 @@ extension LocalData {
         return earned
     }
 
-    mutating func simulateNextMember(in huddle: Huddle, at date: Date = Date()) -> Bool {
-        let week = weeklyParticipation(in: huddle.id, at: date)
-        guard let member = DemoMember.all.first(where: {
-            !week.participants.contains($0.id) && !blocked.contains($0.id)
-        }), joined.contains(huddle.id) else { return false }
-        let ideas = [
-            "I enjoy sharing little discoveries and hearing everyone's stories.",
-            "Trying something new with friends helps me feel more confident.",
-            "My favorite moments are when we learn something together.",
-            "I would love to hear what inspired your latest experience.",
-            "This week I made time for a hobby that brings me joy."
-        ]
-        let index = DemoMember.all.firstIndex(where: { $0.id == member.id }) ?? 0
-        // One distinct, explicitly simulated participant per tap; not automatic incoming chat.
-        sendMessage(ideas[index] + " Demo week \(GrowthRules.weekID(at: date)).",
-                    in: huddle, member: member, at: date)
-        return true
-    }
 }

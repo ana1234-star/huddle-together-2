@@ -51,21 +51,24 @@ struct MascotView: View {
             crown.translateBy(x: 100, y: 116)
             crown.scaleBy(x: crownScale, y: crownScale)
             crown.translateBy(x: -100, y: -116)
-            var stem = Path()
-            stem.move(to: CGPoint(x: 100, y: 117))
-            stem.addCurve(to: CGPoint(x: 103, y: 43), control1: CGPoint(x: 84, y: 88), control2: CGPoint(x: 113, y: 72))
-            crown.stroke(stem, with: .color(green), style: StrokeStyle(lineWidth: 5, lineCap: .round))
-            var leaf = Path()
-            leaf.move(to: CGPoint(x: 99, y: 94))
-            leaf.addQuadCurve(to: CGPoint(x: 68, y: 72), control: CGPoint(x: 68, y: 99))
-            leaf.addQuadCurve(to: CGPoint(x: 99, y: 94), control: CGPoint(x: 101, y: 67))
-            crown.fill(leaf, with: .color(green.opacity(0.75)))
-            if level >= 3 {
-                var otherLeaf = Path()
-                otherLeaf.move(to: CGPoint(x: 101, y: 80))
-                otherLeaf.addQuadCurve(to: CGPoint(x: 134, y: 64), control: CGPoint(x: 127, y: 86))
-                otherLeaf.addQuadCurve(to: CGPoint(x: 101, y: 80), control: CGPoint(x: 110, y: 56))
-                crown.fill(otherLeaf, with: .color(green.opacity(0.6)))
+            // Dance grows the figure from this same root. The other themes keep the shared stem.
+            if theme != "dance" {
+                var stem = Path()
+                stem.move(to: CGPoint(x: 100, y: 117))
+                stem.addCurve(to: CGPoint(x: 103, y: 43), control1: CGPoint(x: 84, y: 88), control2: CGPoint(x: 113, y: 72))
+                crown.stroke(stem, with: .color(green), style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                var leaf = Path()
+                leaf.move(to: CGPoint(x: 99, y: 94))
+                leaf.addQuadCurve(to: CGPoint(x: 68, y: 72), control: CGPoint(x: 68, y: 99))
+                leaf.addQuadCurve(to: CGPoint(x: 99, y: 94), control: CGPoint(x: 101, y: 67))
+                crown.fill(leaf, with: .color(green.opacity(0.75)))
+                if level >= 3 {
+                    var otherLeaf = Path()
+                    otherLeaf.move(to: CGPoint(x: 101, y: 80))
+                    otherLeaf.addQuadCurve(to: CGPoint(x: 134, y: 64), control: CGPoint(x: 127, y: 86))
+                    otherLeaf.addQuadCurve(to: CGPoint(x: 101, y: 80), control: CGPoint(x: 110, y: 56))
+                    crown.fill(otherLeaf, with: .color(green.opacity(0.6)))
+                }
             }
             switch theme {
             case "sports":
@@ -102,11 +105,26 @@ struct MascotView: View {
                 crown.fill(tip, with: .color(Color(red: 0.71, green: 0.62, blue: 0.80)))
                 crown.fill(Path(ellipseIn: CGRect(x: 73, y: 38, width: 9, height: 12)), with: .color(HuddleTheme.orange.opacity(0.6)))
             case "dance":
-                var ribbon = Path()
-                ribbon.move(to: CGPoint(x: 103, y: 50))
-                ribbon.addCurve(to: CGPoint(x: 128, y: 30), control1: CGPoint(x: 54, y: 49), control2: CGPoint(x: 105, y: 0))
-                ribbon.addCurve(to: CGPoint(x: 92, y: 66), control1: CGPoint(x: 150, y: 59), control2: CGPoint(x: 70, y: 32))
-                crown.stroke(ribbon, with: .color(Color(red: 0.69, green: 0.47, blue: 0.65)), style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                // The vine is the body: it leaves the pet's head and ends inside the bud.
+                var dancer = Path()
+                dancer.move(to: CGPoint(x: 100, y: 117))
+                dancer.addCurve(to: CGPoint(x: 96, y: 78), control1: CGPoint(x: 88, y: 104), control2: CGPoint(x: 108, y: 90))
+                dancer.addCurve(to: CGPoint(x: 100, y: 46), control1: CGPoint(x: 88, y: 66), control2: CGPoint(x: 96, y: 52))
+                crown.stroke(dancer, with: .color(green), style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                var leftArm = Path()
+                leftArm.move(to: CGPoint(x: 93, y: 65))
+                leftArm.addCurve(to: CGPoint(x: 68, y: 32), control1: CGPoint(x: 74, y: 56), control2: CGPoint(x: 60, y: 44))
+                crown.stroke(leftArm, with: .color(green), style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                var rightArm = Path()
+                rightArm.move(to: CGPoint(x: 95, y: 58))
+                rightArm.addCurve(to: CGPoint(x: 132, y: 26), control1: CGPoint(x: 116, y: 46), control2: CGPoint(x: 136, y: 38))
+                crown.stroke(rightArm, with: .color(green), style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                crown.fill(Path(ellipseIn: CGRect(x: 92, y: 32, width: 16, height: 16)), with: .color(green))
+                var leaf = Path()
+                leaf.move(to: CGPoint(x: 97, y: 98))
+                leaf.addQuadCurve(to: CGPoint(x: 78, y: 88), control: CGPoint(x: 80, y: 104))
+                leaf.addQuadCurve(to: CGPoint(x: 97, y: 98), control: CGPoint(x: 90, y: 82))
+                crown.fill(leaf, with: .color(green.opacity(0.75)))
             default:
                 var star = Path()
                 for point in 0..<10 {
@@ -169,7 +187,7 @@ struct GrowthCard: View {
                         Text("Conversation: +2, up to three qualifying messages per member each week. A new participant after the first adds +3. Replies to a different member add +1 once per recipient each week.")
                         Text("Weekly challenge: +5 once per member per week. Share a Huddle activity: +3 once per member per week.")
                         Text("For this demo, qualifying text needs at least 12 characters and 3 different words. Repeated text earns no extra points. This simple check cannot judge meaning.")
-                        Text("Weeks start Monday at 00:00 UTC. Time never adds points, and plants never lose progress. Simulated member contributions are local demonstrations, not real activity.")
+                        Text("Weeks start Monday at 00:00 UTC. Time never adds points, and plants never lose progress. Points come from real messages and weekly contributions in the huddle.")
                     }.font(.subheadline).padding(24)
                 }.navigationTitle("Growing together").huddleScreen()
                     .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { showRules = false } } }

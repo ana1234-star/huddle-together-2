@@ -1,6 +1,6 @@
 import Foundation
 
-// All data stays on this device. Sample members are fictional.
+// Group names stay in the app. Profiles, memberships, and messages live in Supabase.
 struct UserProfile: Codable, Equatable {
     var username = ""
     var bio = ""
@@ -38,13 +38,22 @@ struct LocalData: Codable, Equatable {
     var growth: [String: GrowthState] = [:]
     var settings = DemoSettings()
     var blocked: Set<String> = []
+    var blockedNames: [String: String] = [:]
     var reports: [LocalReport] = []
+    var memberCounts: [String: Int] = [:]
 
     init() {}
 
+    /// The joined-member count from the server, once a refresh has stored it.
+    /// - Parameter huddle: The group whose count is needed.
+    /// - Returns: The live count, or the catalog count before the first refresh.
+    func displayedCount(for huddle: Huddle) -> Int {
+        memberCounts[huddle.id] ?? huddle.memberCount
+    }
+
     // Missing new fields get defaults, so existing demo profiles are not erased.
     enum CodingKeys: String, CodingKey {
-        case profile, completedOnboarding, joined, messages, growth, settings, blocked, reports
+        case profile, completedOnboarding, joined, messages, growth, settings, blocked, blockedNames, reports, memberCounts
     }
 
     init(from decoder: Decoder) throws {
@@ -56,7 +65,23 @@ struct LocalData: Codable, Equatable {
         growth = try values.decodeIfPresent([String: GrowthState].self, forKey: .growth) ?? [:]
         settings = try values.decodeIfPresent(DemoSettings.self, forKey: .settings) ?? DemoSettings()
         blocked = try values.decodeIfPresent(Set<String>.self, forKey: .blocked) ?? []
+        blockedNames = try values.decodeIfPresent([String: String].self, forKey: .blockedNames) ?? [:]
         reports = try values.decodeIfPresent([LocalReport].self, forKey: .reports) ?? []
+        memberCounts = try values.decodeIfPresent([String: Int].self, forKey: .memberCounts) ?? [:]
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(profile, forKey: .profile)
+        try container.encode(completedOnboarding, forKey: .completedOnboarding)
+        try container.encode(joined, forKey: .joined)
+        try container.encode(messages, forKey: .messages)
+        try container.encode(growth, forKey: .growth)
+        try container.encode(settings, forKey: .settings)
+        try container.encode(blocked, forKey: .blocked)
+        try container.encode(blockedNames, forKey: .blockedNames)
+        try container.encode(reports, forKey: .reports)
+        try container.encode(memberCounts, forKey: .memberCounts)
     }
 
     mutating func migrateInterests() {
@@ -138,7 +163,7 @@ struct Huddle: Identifiable, Hashable {
     }
 
     static func recommended(for data: LocalData) -> [Huddle] {
-        samples.filter { !data.joined.contains($0.id) && $0.memberCount < $0.capacity }
+        samples.filter { !data.joined.contains($0.id) && data.displayedCount(for: $0) < $0.capacity }
             .sorted {
                 let first = $0.score(for: data.profile)
                 let second = $1.score(for: data.profile)

@@ -1,43 +1,42 @@
 import SwiftUI
 
 struct ContentView: View {
-    // A single saved JSON value keeps the profile, membership and messages together.
-    //hi
-    @AppStorage("huddle.localData.v1") private var savedData = Data()
-    @State private var data = LocalData()
-    @State private var loaded = false
+    @EnvironmentObject private var session: HuddleSession
     @State private var onboardingPath: [Int] = []
 
     var body: some View {
         Group {
-            if !loaded {
+            switch session.phase {
+            case .loading:
                 ProgressView().huddleScreen()
-            } else if data.completedOnboarding {
-                MainTabs(data: $data)
-            } else {
+            case .signedOut:
+                SignInView()
+            case .onboarding:
                 NavigationStack(path: $onboardingPath) {
                     WelcomeView()
                         .navigationDestination(for: Int.self) { step in
-                            OnboardingView(step: step, data: $data, path: $onboardingPath)
+                            OnboardingView(step: step, data: $session.data, path: $onboardingPath)
                         }
                 }
+            case .ready:
+                MainTabs(data: $session.data)
             }
         }
         .tint(HuddleTheme.orange)
         .preferredColorScheme(.light)
-        .task {
-            guard !loaded else { return }
-            if let restored = try? JSONDecoder().decode(LocalData.self, from: savedData) {
-                data = restored
-                data.migrateInterests()
+        .safeAreaInset(edge: .top) {
+            if let message = session.errorMessage {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(message).font(.caption)
+                    Button("Dismiss") { session.dismissError() }
+                        .font(.caption.bold())
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(HuddleTheme.pale)
             }
-            loaded = true
         }
-        .onChange(of: data) { _, updated in
-            if loaded, let encoded = try? JSONEncoder().encode(updated) {
-                savedData = encoded
-            }
-        }
+        .task { await session.restore() }
     }
 }
 
@@ -56,11 +55,13 @@ enum HuddleTab: String, CaseIterable, Identifiable {
 
 struct MainTabs: View {
     @Binding var data: LocalData
+    @EnvironmentObject private var session: HuddleSession
     @State private var tab = HuddleTab.home
+    @State private var path: [String] = []
 
     var body: some View {
         VStack(spacing: 0) {
-            NavigationStack {
+            NavigationStack(path: $path) {
                 Group {
                     switch tab {
                     case .home: HomeView(data: $data)
@@ -69,11 +70,18 @@ struct MainTabs: View {
                     case .profile: ProfileView(data: $data)
                     }
                 }
-            }.id(tab)
-            // A custom bar preserves the flat, warm appearance of the reference.
+                .navigationDestination(for: String.self) { huddleID in
+                    if let huddle = Huddle.samples.first(where: { $0.id == huddleID }) {
+                        ConversationView(huddle: huddle, data: $data)
+                    }
+                }
+            }
             HStack {
                 ForEach(HuddleTab.allCases) { item in
-                    Button { tab = item } label: {
+                    Button {
+                        tab = item
+                        path = []
+                    } label: {
                         VStack(spacing: 5) {
                             Image(systemName: item.icon).font(.system(size: 18, weight: .light))
                                 .frame(width: 48, height: 27)
@@ -88,10 +96,18 @@ struct MainTabs: View {
             .padding(.horizontal, 16).padding(.vertical, 9)
             .background(HuddleTheme.cream)
             .overlay(alignment: .top) { HuddleTheme.border.opacity(0.4).frame(height: 1) }
-        }.background(HuddleTheme.cream.ignoresSafeArea())
+        }
+        .background(HuddleTheme.cream.ignoresSafeArea())
+        .onChange(of: session.pendingHuddleID) { _, huddleID in
+            guard let huddleID else { return }
+            tab = .huddles
+            path = [huddleID]
+            session.pendingHuddleID = nil
+        }
     }
 }
 
 #Preview {
     ContentView()
+        .environmentObject(HuddleSession())
 }

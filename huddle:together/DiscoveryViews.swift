@@ -67,7 +67,7 @@ struct HuddleCard: View {
                     MascotView(theme: huddle.id, level: (data.growth[huddle.id] ?? GrowthState()).level, size: 66)
                     VStack(alignment: .leading, spacing: 5) {
                         Text(huddle.name).font(.headline)
-                        Text("\(huddle.memberCount + (data.joined.contains(huddle.id) ? 1 : 0)) of \(huddle.capacity) members")
+                        Text("\(data.displayedCount(for: huddle)) of \(huddle.capacity) members")
                             .font(.caption).foregroundStyle(HuddleTheme.muted)
                     }
                     Spacer(minLength: 0)
@@ -81,7 +81,7 @@ struct HuddleCard: View {
             HStack {
                 HStack(spacing: -4) {
                     ForEach(0..<3, id: \.self) { index in AvatarView(index: index, size: 25) }
-                }.accessibilityLabel("Sample members")
+                }.accessibilityLabel("Member avatars")
                 Spacer()
                 if data.joined.contains(huddle.id) {
                     NavigationLink("Open chat") { ConversationView(huddle: huddle, data: $data) }
@@ -185,7 +185,7 @@ struct MatchView: View {
                 } else {
                     ContentUnavailableView("You’re all caught up", systemImage: "person.3", description: Text("You’ve joined all the sample huddles. Visit Huddles to open a conversation."))
                 }
-                NoteView(text: "Join when ready. This is a local demo; no profile or message is sent to other people.")
+                NoteView(text: "Join when ready. Your profile and messages are shared only inside huddles you join.")
             }.padding(24)
         }.navigationTitle("Find My Huddle").huddleScreen()
     }

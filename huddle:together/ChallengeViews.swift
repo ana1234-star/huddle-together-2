@@ -3,6 +3,7 @@ import SwiftUI
 struct WeeklyChallengeView: View {
     let huddle: Huddle
     @Binding var data: LocalData
+    @EnvironmentObject private var session: HuddleSession
     @State private var contribution = ""
     @State private var activity = ""
     @State private var feedback = ""
@@ -15,6 +16,10 @@ struct WeeklyChallengeView: View {
     var didContribute: Bool { week.challenges[LocalData.localMemberID] != nil }
     var didActivity: Bool { week.activities[LocalData.localMemberID] != nil }
     var isJoined: Bool { data.joined.contains(huddle.id) }
+    var challengePeople: [PublicMember] { session.members(for: huddle.id) }
+    var sharedContributionCount: Int {
+        challengePeople.isEmpty ? week.challenges.count : challengePeople.filter(\.contributedThisWeek).count
+    }
 
     var body: some View {
         ScrollView {
@@ -24,26 +29,33 @@ struct WeeklyChallengeView: View {
                 Text(huddle.challengeDescription).font(.subheadline).foregroundStyle(HuddleTheme.muted)
                 Text("This week · \(weekID) · Resets Monday (UTC)").font(.caption2)
                 GrowthCard(huddle: huddle, growth: data.growth[huddle.id] ?? GrowthState())
-                ChallengeParticipationView(count: week.challenges.count,
-                                           total: huddle.memberCount + (isJoined ? 1 : 0),
-                                           contributed: didContribute, avatar: data.profile.avatar ?? 0)
+                ChallengeParticipationView(count: sharedContributionCount,
+                                           total: max(data.displayedCount(for: huddle), 1),
+                                           contributed: didContribute, avatar: data.profile.avatar ?? 0,
+                                           people: challengePeople)
                 if isJoined {
                     ContributionForm(title: "Your weekly contribution", placeholder: "Share your experience…",
                                      submitted: week.challenges[LocalData.localMemberID],
                                      text: $contribution, buttonTitle: "Share contribution · +5") {
-                        let earned = data.contribute(contribution, in: huddle, challenge: true)
-                        weekID = GrowthRules.weekID()
-                        feedback = earned > 0 ? "Thanks for sharing! Our sprout earned \(earned) points." : "Try a new contribution. Repeated text cannot earn points."
-                        if earned > 0 { contribution = "" }
+                        let text = contribution
+                        Task {
+                            let earned = await session.contribute(text, in: huddle, challenge: true)
+                            weekID = GrowthRules.weekID()
+                            feedback = earned > 0 ? "Thanks for sharing! Our sprout earned \(earned) points." : "Try a new contribution. Repeated text cannot earn points."
+                            if earned > 0 { contribution = "" }
+                        }
                     }
                     ContributionForm(title: "A little activity together",
                                      placeholder: "Tell us about a related activity you tried…",
                                      submitted: week.activities[LocalData.localMemberID],
                                      text: $activity, buttonTitle: "Share an activity · +3") {
-                        let earned = data.contribute(activity, in: huddle, challenge: false)
-                        weekID = GrowthRules.weekID()
-                        feedback = earned > 0 ? "Your activity added \(earned) growth points." : "Try a different reflection. Repeated text cannot earn points."
-                        if earned > 0 { activity = "" }
+                        let text = activity
+                        Task {
+                            let earned = await session.contribute(text, in: huddle, challenge: false)
+                            weekID = GrowthRules.weekID()
+                            feedback = earned > 0 ? "Your activity added \(earned) growth points." : "Try a different reflection. Repeated text cannot earn points."
+                            if earned > 0 { activity = "" }
+                        }
                     }
                 } else {
                     NoteView(text: "Join this Huddle to share a contribution.")
@@ -52,7 +64,7 @@ struct WeeklyChallengeView: View {
                     }
                 }
                 if !feedback.isEmpty { Text(feedback).font(.caption).foregroundStyle(HuddleTheme.orange) }
-                NoteView(text: "Local demo participation only. Regular conversations also help the mascot grow. Never share contact details or exact locations.")
+                NoteView(text: "Contributions are shared with this huddle. Regular conversations also help the mascot grow. Never share contact details or exact locations.")
             }.padding(24)
         }
         .navigationTitle("Weekly challenge").huddleScreen()
@@ -68,6 +80,7 @@ struct ChallengeParticipationView: View {
     let total: Int
     let contributed: Bool
     let avatar: Int
+    var people: [PublicMember] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -75,12 +88,13 @@ struct ChallengeParticipationView: View {
             ProgressView(value: Double(count), total: Double(max(total, 1))).tint(HuddleTheme.orange)
             Text("\(count) of \(total) members contributed this week").font(.caption)
             HStack(spacing: 6) {
-                ForEach(DemoMember.all) { member in
-                    AvatarView(index: member.avatar, size: 32).opacity(0.45)
+                ForEach(people) { person in
+                    AvatarView(index: person.avatar, size: 32)
+                        .opacity(person.contributedThisWeek ? 1 : 0.45)
                 }
                 if contributed { AvatarView(index: avatar, size: 32) }
             }
-            Text("Faded avatars are sample members who have not submitted a challenge.")
+            Text("Faded avatars have not shared a challenge this week.")
                 .font(.caption2).foregroundStyle(HuddleTheme.muted)
         }.huddleCard()
     }

@@ -2,11 +2,12 @@ import SwiftUI
 
 struct SettingsView: View {
     @Binding var data: LocalData
+    @EnvironmentObject private var session: HuddleSession
 
     var body: some View {
         Form {
             Section {
-                Text("Demo settings · Preferences are saved only on this device. There are no real accounts, direct messages, notifications, or moderation service yet.")
+                Text("These choices are saved to your account. Group messages honor who can message you. Quiet hours apply to push notifications.")
                     .font(.caption).foregroundStyle(HuddleTheme.muted)
             }
             Section("Privacy") {
@@ -18,7 +19,7 @@ struct SettingsView: View {
                     Text("Group conversations only").tag("Group conversations only")
                     Text("Nobody").tag("Nobody")
                 }
-                Text("These choices preview future account controls. All profiles and messages in this prototype are already local and private to this device.")
+                Text("“Only me” hides your profile from people outside huddles you have joined. “Nobody” refuses new messages.")
                     .font(.caption)
             }
             Section("Notifications") {
@@ -32,7 +33,7 @@ struct SettingsView: View {
                         ForEach(0..<24, id: \.self) { hour in Text(String(format: "%02d:00", hour)).tag(hour) }
                     }
                 }
-                Text("Demo preferences only. No notifications are scheduled or sent. Quiet hours use the device’s local time.")
+                Text("A new message sends a notification when this is on and the time is outside quiet hours. Quiet hours use this device’s clock.")
                     .font(.caption)
             }
             Section("Safety") {
@@ -42,28 +43,38 @@ struct SettingsView: View {
                     ScrollView { GuidelinesView().padding(24) }
                         .navigationTitle("Community guidelines").huddleScreen()
                 }
+                if session.role == "moderator" {
+                    NavigationLink("Moderator queue") { ModeratorQueueView() }
+                }
+            }
+            Section {
+                Button("Sign out", role: .destructive) {
+                    Task { await session.signOut() }
+                }
             }
         }
         .scrollContentBackground(.hidden)
         .navigationTitle("Settings").huddleScreen()
+        .onChange(of: data.settings) { _, _ in
+            Task { await session.persistSettings() }
+        }
     }
 }
 
 struct BlockedAccountsView: View {
     @Binding var data: LocalData
-    var blockedMembers: [DemoMember] { DemoMember.all.filter { data.blocked.contains($0.id) } }
+    @EnvironmentObject private var session: HuddleSession
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                NoteView(text: "Local blocking hides a sample member’s messages and prevents their simulated contributions on this device. It does not contact a server or remove earned community growth.")
-                if blockedMembers.isEmpty { Text("No blocked sample accounts.").font(.subheadline) }
-                ForEach(blockedMembers) { member in
+                NoteView(text: "Blocking hides that member’s messages and stops them from sending a new message into a huddle you share. Growth already earned stays.")
+                if data.blocked.isEmpty { Text("No blocked accounts.").font(.subheadline) }
+                ForEach(data.blocked.sorted(), id: \.self) { memberID in
                     HStack {
-                        AvatarView(index: member.avatar, size: 36)
-                        Text(member.name)
+                        Text(data.blockedNames[memberID] ?? "Member")
                         Spacer()
-                        Button("Unblock") { data.blocked.remove(member.id) }
+                        Button("Unblock") { Task { await session.unblock(userID: memberID) } }
                     }.huddleCard()
                 }
             }.padding(24)
@@ -74,6 +85,7 @@ struct BlockedAccountsView: View {
 struct ReportConcernView: View {
     let subject: String
     @Binding var data: LocalData
+    @EnvironmentObject private var session: HuddleSession
     @State private var reason = ""
     @State private var saved = false
 
@@ -82,10 +94,10 @@ struct ReportConcernView: View {
             VStack(alignment: .leading, spacing: 20) {
                 Text("Report a concern").font(.title2)
                 Text(subject).font(.subheadline)
-                NoteView(text: "Demo only: this report is saved on this device. It is not sent to a moderator, and no one will review or respond to it.")
+                NoteView(text: "This report is sent to the moderator queue. It does not delete the conversation.")
                 if saved {
-                    Label("Saved locally · not submitted", systemImage: "checkmark.circle")
-                    Text("You can also block a sample member from their message menu.").font(.subheadline)
+                    Label("Submitted for review", systemImage: "checkmark.circle")
+                    Text("You can also block a member from their message menu.").font(.subheadline)
                 } else {
                     TextField("Describe your concern without personal contact details…", text: $reason, axis: .vertical)
                         .lineLimit(5...10).padding(16)
@@ -94,13 +106,13 @@ struct ReportConcernView: View {
                             if value.count > 2000 { reason = String(value.prefix(2000)) }
                         }
                     Button {
-                        data.reports.append(LocalReport(subject: subject, reason: reason.trimmingCharacters(in: .whitespacesAndNewlines)))
-                        saved = true
-                    } label: { PrimaryLabel(title: "Save demo report", icon: "flag") }
+                        let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+                        Task { saved = await session.submitReport(subject: subject, reason: trimmed) }
+                    } label: { PrimaryLabel(title: "Submit report", icon: "flag") }
                         .disabled(reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 if !data.reports.isEmpty {
-                    Text("Saved demo reports").font(.headline)
+                    Text("Your reports").font(.headline)
                     ForEach(data.reports.reversed()) { report in
                         VStack(alignment: .leading, spacing: 8) {
                             Text(report.subject).font(.subheadline.bold())

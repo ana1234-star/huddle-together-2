@@ -23,7 +23,7 @@ struct WelcomeView: View {
                     }.font(.system(size: 10))
                     Spacer(minLength: 50)
                     NavigationLink(value: 1) { PrimaryLabel(title: "Get started") }
-                    Text("A little more space to get to know each other.\nLocal demo · Your information stays on this device.")
+                    Text("A little more space to get to know each other.\nYour account keeps this profile on every device.")
                         .font(.caption2).foregroundStyle(HuddleTheme.muted)
                         .multilineTextAlignment(.center).frame(maxWidth: .infinity)
                 }
@@ -40,6 +40,7 @@ struct OnboardingView: View {
     let step: Int
     @Binding var data: LocalData
     @Binding var path: [Int]
+    @EnvironmentObject private var session: HuddleSession
 
     var canContinue: Bool {
         switch step {
@@ -81,8 +82,7 @@ struct OnboardingView: View {
                     if step < 3 {
                         path.append(step + 1)
                     } else {
-                        data.profile.username = data.profile.username.trimmingCharacters(in: .whitespacesAndNewlines)
-                        data.completedOnboarding = true
+                        Task { await session.completeOnboarding() }
                     }
                 } label: {
                     PrimaryLabel(title: step == 3 ? "Find my huddle" : "Continue")

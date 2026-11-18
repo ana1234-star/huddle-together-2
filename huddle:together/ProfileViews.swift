@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ProfileView: View {
     @Binding var data: LocalData
+    @EnvironmentObject private var session: HuddleSession
     @State private var editing = false
 
     var body: some View {
@@ -35,11 +36,13 @@ struct ProfileView: View {
                     Label("Settings, privacy & safety", systemImage: "gearshape")
                         .font(.subheadline).frame(maxWidth: .infinity, alignment: .leading).huddleCard()
                 }
-                NoteView(text: "Your profile, joined huddles and demo messages are saved only on this device.")
+                NoteView(text: "Your profile, huddles, and messages are saved to your account.")
             }.padding(24)
         }
         .navigationTitle("My Profile")
-        .sheet(isPresented: $editing) {
+        .sheet(isPresented: $editing, onDismiss: {
+            Task { await session.saveProfile() }
+        }) {
             EditProfileView(profile: $data.profile)
         }
         .huddleScreen()
