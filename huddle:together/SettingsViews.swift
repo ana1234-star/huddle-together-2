@@ -4,7 +4,6 @@ struct SettingsView: View {
     @Binding var data: LocalData
     @EnvironmentObject private var session: HuddleSession
     @State private var confirmDelete = false
-    @State private var isDeletingAccount = false
 
     var body: some View {
         Form {
@@ -56,20 +55,15 @@ struct SettingsView: View {
                 Button("Delete Account", role: .destructive) {
                     confirmDelete = true
                 }
-                .disabled(isDeletingAccount)
             }
         }
         .alert("Delete Account", isPresented: $confirmDelete) {
             Button("Cancel", role: .cancel) {}
             Button("Delete Account", role: .destructive) {
-                isDeletingAccount = true
-                Task {
-                    await session.deleteAccount()
-                    isDeletingAccount = false
-                }
+                Task { await session.deleteAccount() }
             }
         } message: {
-            Text("Deleting your account is permanent. Your profile, avatar, and personal details are removed.")
+            Text("This permanently deletes your account, profile, and avatar. Messages you already sent stay in the huddle under the name Deleted member. This cannot be undone.")
         }
         .scrollContentBackground(.hidden)
         .navigationTitle("Settings").huddleScreen()

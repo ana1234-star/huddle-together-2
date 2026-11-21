@@ -29,7 +29,6 @@ enum HuddleRepositoryError: LocalizedError {
     case missingConfiguration
     case confirmationRequired
     case notSignedIn
-    case accountDeletionFailed
 
     var errorDescription: String? {
         switch self {
@@ -39,8 +38,6 @@ enum HuddleRepositoryError: LocalizedError {
             "Confirm the email, then sign in. For this prototype, turn off email confirmation in the Supabase Auth settings."
         case .notSignedIn:
             "Sign in before continuing."
-        case .accountDeletionFailed:
-            "Account deletion failed. You are still signed in."
         }
     }
 }
@@ -73,7 +70,7 @@ protocol HuddleRepository: AnyObject {
     func signOut() async throws
 
     /// Permanently deletes the signed-in account through the delete-account function.
-    /// - Throws: `HuddleRepositoryError.accountDeletionFailed` when the server refuses the deletion. The session stays signed in.
+    /// - Throws: An error when deletion is rejected. The caller keeps the person signed in.
     func deleteAccount() async throws
 
     /// Loads the profile, memberships, messages, blocks, and reports for the signed-in user.

@@ -65,20 +65,14 @@ final class SupabaseHuddleRepository: HuddleRepository {
     }
 
     func deleteAccount() async throws {
-        let supabase = try connectedClient()
+        try await connectedClient().functions.invoke("delete-account")
         do {
-            try await supabase.functions.invoke("delete-account")
+            try await signOut()
         } catch {
-            repositoryLog.error("Account deletion failed: \(error.localizedDescription, privacy: .public)")
-            throw HuddleRepositoryError.accountDeletionFailed
-        }
-        listenTask?.cancel()
-        listenTask = nil
-        defaults.removeObject(forKey: cacheKey)
-        do {
-            try await supabase.auth.signOut()
-        } catch {
-            repositoryLog.error("Local sign-out after account deletion failed: \(error.localizedDescription, privacy: .public)")
+            listenTask?.cancel()
+            listenTask = nil
+            defaults.removeObject(forKey: cacheKey)
+            repositoryLog.error("The account was deleted, and local sign-out failed: \(error.localizedDescription, privacy: .public)")
         }
     }
 
