@@ -7,8 +7,8 @@
 -- Make a moderator with:
 --   update public.profiles set role = 'moderator' where id = '<user uuid>';
 -- Deploy supabase/functions/delete-account. It uses the service role already
--- available to Edge Functions. An existing database also needs
--- supabase/migrations/20261118_delete_account_message_author.sql.
+-- available to Edge Functions. That function deletes the person's messages
+-- before removing the auth user.
 
 create table if not exists public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,

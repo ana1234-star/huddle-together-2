@@ -1,5 +1,6 @@
--- Lets a deleted member's messages stay in the huddle without pointing at their profile.
--- Run this in the Supabase SQL editor. It does not delete rows.
+-- Do not run this for account deletion. The delete-account function removes
+-- that person's messages. This script only changes the author link and keeps
+-- the message rows.
 
 do $$
 declare

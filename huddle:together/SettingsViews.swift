@@ -63,7 +63,7 @@ struct SettingsView: View {
                 Task { await session.deleteAccount() }
             }
         } message: {
-            Text("This permanently deletes your account, profile, and avatar. Messages you already sent stay in the huddle under the name Deleted member. This cannot be undone.")
+            Text("This permanently deletes your account, profile, avatar, and the messages you sent. This cannot be undone.")
         }
         .scrollContentBackground(.hidden)
         .navigationTitle("Settings").huddleScreen()

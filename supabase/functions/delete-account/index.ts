@@ -27,34 +27,39 @@ Deno.serve(async (request) => {
   }
 
   const admin = createClient(supabaseURL, serviceRoleKey);
-  const { data: profile, error: profileError } = await admin
-    .from("profiles")
-    .select("username")
-    .eq("id", userID)
-    .maybeSingle();
-  if (profileError) {
-    console.error(profileError.message);
+  const { data: ownMessages, error: listError } = await admin
+    .from("messages")
+    .select("id")
+    .eq("author_id", userID);
+  if (listError) {
+    console.error(listError.message);
     return Response.json({ error: "Account deletion failed." }, { status: 500 });
   }
 
-  const { error: renameError } = await admin
-    .from("messages")
-    .update({ author_name: "Deleted member" })
-    .eq("author_id", userID);
-  if (renameError) {
-    console.error(renameError.message);
-    return Response.json({ error: "Account deletion failed." }, { status: 500 });
+  const messageIDs = (ownMessages ?? []).map((row) => row.id as string);
+  if (messageIDs.length > 0) {
+    const { error: unlinkError } = await admin
+      .from("messages")
+      .update({ reply_to: null })
+      .in("reply_to", messageIDs);
+    if (unlinkError) {
+      console.error(unlinkError.message);
+      return Response.json({ error: "Account deletion failed." }, { status: 500 });
+    }
+
+    const { error: deleteMessagesError } = await admin
+      .from("messages")
+      .delete()
+      .eq("author_id", userID);
+    if (deleteMessagesError) {
+      console.error(deleteMessagesError.message);
+      return Response.json({ error: "Account deletion failed." }, { status: 500 });
+    }
   }
 
   const { error: deleteError } = await admin.auth.admin.deleteUser(userID);
   if (deleteError) {
     console.error(deleteError.message);
-    const username = profile?.username ?? "";
-    const { error: restoreError } = await admin
-      .from("messages")
-      .update({ author_name: username })
-      .eq("author_id", userID);
-    if (restoreError) console.error(restoreError.message);
     return Response.json({ error: "Account deletion failed." }, { status: 500 });
   }
 
