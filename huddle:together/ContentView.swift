@@ -19,7 +19,7 @@ struct ContentView: View {
                         }
                 }
             case .ready:
-                MainTabs(data: $session.data)
+                CampusRoot()
             }
         }
         .tint(HuddleTheme.orange)
