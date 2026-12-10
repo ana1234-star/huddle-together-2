@@ -28,6 +28,8 @@ final class HuddleSession: ObservableObject {
 
     private let repository: HuddleRepository
     private var userID: UUID?
+    /// The Supabase account id, used to attach campus posts to the signed-in person.
+    var accountID: UUID? { userID }
     private var savedProfile = UserProfile()
     private var savedSettings = DemoSettings()
     private let pushAskedKey = "huddle.didAskForPush"
