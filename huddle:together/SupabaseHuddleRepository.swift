@@ -197,14 +197,21 @@ final class SupabaseHuddleRepository: HuddleRepository {
             repositoryLog.error("Realtime did not start: \(error.localizedDescription, privacy: .public)")
             return
         }
-        let userID = try? await supabase.auth.session.user.id
-        let channel = supabase.channel("huddle-messages")
-        let stream = channel.postgresChange(InsertAction.self, schema: "public", table: "messages")
         listenTask = Task {
+            let userID = try? await supabase.auth.session.user.id
+            guard !Task.isCancelled else { return }
+
+            // A replacement listener must not reuse a subscribed channel while the old one closes.
+            let channel = supabase.channel("huddle-messages-\(UUID().uuidString)")
+            let stream = channel.postgresChange(InsertAction.self, schema: "public", table: "messages")
             do {
+                try Task.checkCancellation()
                 try await channel.subscribeWithError()
             } catch {
-                repositoryLog.error("Message subscription failed: \(error.localizedDescription, privacy: .public)")
+                if !Task.isCancelled {
+                    repositoryLog.error("Message subscription failed: \(error.localizedDescription, privacy: .public)")
+                }
+                await supabase.removeChannel(channel)
                 return
             }
             for await insert in stream {
@@ -217,6 +224,7 @@ final class SupabaseHuddleRepository: HuddleRepository {
                     repositoryLog.error("A message arrived that could not be read: \(error.localizedDescription, privacy: .public)")
                 }
             }
+            await supabase.removeChannel(channel)
         }
     }
 

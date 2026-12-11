@@ -3,10 +3,21 @@ import SwiftUI
 /// Email and password sign-in. Creating an account uses the same fields.
 struct SignInView: View {
     @EnvironmentObject private var session: HuddleSession
+    /// Returns to the introduction.
+    var onLeave: () -> Void
     @State private var email = ""
     @State private var password = ""
-    @State private var creatingAccount = false
+    @State private var creatingAccount: Bool
     @State private var busy = false
+
+    /// Opens the existing Supabase account form.
+    /// - Parameters:
+    ///   - creatingAccount: Starts on create account when true, and sign-in when false.
+    ///   - onLeave: Returns to the introduction.
+    init(creatingAccount: Bool = false, onLeave: @escaping () -> Void = {}) {
+        self.onLeave = onLeave
+        _creatingAccount = State(initialValue: creatingAccount)
+    }
 
     private var trimmedEmail: String { email.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var canSubmit: Bool { trimmedEmail.contains("@") && password.count >= 8 && !busy }
@@ -51,6 +62,9 @@ struct SignInView: View {
                 }
                 .font(.caption)
                 .foregroundStyle(HuddleTheme.orange)
+                Button("Back", action: onLeave)
+                    .font(.caption)
+                    .foregroundStyle(HuddleTheme.muted)
             }
             .padding(24)
         }

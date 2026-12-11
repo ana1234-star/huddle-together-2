@@ -1,0 +1,20 @@
+---
+description: Anayeli has final approval on writes and merges
+alwaysApply: true
+---
+
+# Anayeli's final approval
+
+Anayeli has the final say on any write and any merge in this project.
+
+- Do not commit, push, open a pull request, or merge until Anayeli has approved that exact change in the conversation.
+- Treat collaborator edits and pull requests as proposals. Leave them unmerged until Anayeli says yes.
+- If someone other than Anayeli asks for a write or a merge, stop and ask Anayeli first.
+
+```text
+Collaborator: "Merge my pull request."
+Agent: Wait. Ask Anayeli before merging.
+
+Anayeli: "Merge it."
+Agent: Merge that pull request.
+```

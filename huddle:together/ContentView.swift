@@ -3,6 +3,7 @@ import SwiftUI
 struct ContentView: View {
     @EnvironmentObject private var session: HuddleSession
     @State private var onboardingPath: [Int] = []
+    @State private var accountEntry: AccountEntry?
 
     var body: some View {
         Group {
@@ -10,7 +11,16 @@ struct ContentView: View {
             case .loading:
                 ProgressView().huddleScreen()
             case .signedOut:
-                SignInView()
+                if let accountEntry {
+                    SignInView(creatingAccount: accountEntry == .create) {
+                        self.accountEntry = nil
+                    }
+                } else {
+                    AppIntroView(
+                        onCreateAccount: { accountEntry = .create },
+                        onLogIn: { accountEntry = .signIn }
+                    )
+                }
             case .onboarding:
                 NavigationStack(path: $onboardingPath) {
                     WelcomeView()
@@ -37,7 +47,18 @@ struct ContentView: View {
             }
         }
         .task { await session.restore() }
+        .onChange(of: session.phase) { _, phase in
+            if phase != .signedOut {
+                accountEntry = nil
+            }
+        }
     }
+}
+
+/// Which existing account screen should follow the introduction.
+private enum AccountEntry {
+    case create
+    case signIn
 }
 
 enum HuddleTab: String, CaseIterable, Identifiable {
