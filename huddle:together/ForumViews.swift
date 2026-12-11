@@ -9,57 +9,43 @@ struct ForumPreviewCard: View {
     let onJoin: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ZStack(alignment: .bottomLeading) {
+        VStack(alignment: .leading, spacing: 12) {
+            Button(action: onOpen) {
                 cover
-                Text(forum.category)
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(.white.opacity(0.9), in: Capsule())
-                    .padding(12)
             }
-            VStack(alignment: .leading, spacing: 8) {
+            .buttonStyle(.plain)
+            HStack(alignment: .firstTextBaseline) {
                 Button(action: onOpen) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(forum.name)
-                            .font(.title3.weight(.semibold))
-                            .foregroundStyle(HuddleTheme.ink)
-                        Text(forum.identifier)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(HuddleTheme.orange)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(forum.name)
+                        .font(.system(size: 28, weight: .regular, design: .serif))
+                        .foregroundStyle(HuddleTheme.ink)
                 }
                 .buttonStyle(.plain)
-                Text(forum.description)
-                    .font(.subheadline)
-                    .foregroundStyle(HuddleTheme.muted)
-                HStack {
-                    Text(forum.memberLabel)
-                    Spacer()
-                    Text(forum.activityLabel)
-                }
-                .font(.caption)
-                .foregroundStyle(HuddleTheme.muted)
-                if !forum.featuredPrompt.isEmpty {
-                    Text(forum.featuredLabel)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(HuddleTheme.orange)
-                    Text(forum.featuredPrompt)
-                        .font(.subheadline)
-                }
+                Spacer()
                 Button(forum.joined ? "Joined" : "Join Forum", action: onJoin)
                     .font(.subheadline.weight(.semibold))
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
-                    .background(forum.joined ? HuddleTheme.beige : HuddleTheme.orange)
-                    .foregroundStyle(forum.joined ? HuddleTheme.ink : Color.white)
+                    .background(HuddleTheme.orange)
+                    .foregroundStyle(Color.white)
                     .clipShape(Capsule())
             }
-            .padding(16)
+            Text(forum.identifier)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(HuddleTheme.orange)
+            Text(forum.joined ? "\(forum.memberLabel) · \(forum.category)" : "Open to join · \(forum.category)")
+                .font(.subheadline)
+                .foregroundStyle(HuddleTheme.muted)
+            if !forum.featuredPrompt.isEmpty {
+                Text(forum.featuredPrompt)
+                    .font(HuddleTheme.body)
+            } else if !forum.description.isEmpty {
+                Text(forum.description)
+                    .font(HuddleTheme.body)
+            }
         }
-        .background(HuddleTheme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .padding(16)
+        .background(HuddleTheme.beige, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
     @ViewBuilder
@@ -70,33 +56,27 @@ struct ForumPreviewCard: View {
             } placeholder: {
                 coverPlaceholder
             }
-            .frame(height: 140)
+            .frame(height: 150)
+            .frame(maxWidth: .infinity)
             .clipped()
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         } else {
             coverPlaceholder
         }
     }
 
     private var coverPlaceholder: some View {
-        ZStack {
-            HuddleTheme.beige
-            Image(systemName: symbol)
-                .font(.largeTitle)
-                .foregroundStyle(HuddleTheme.orange)
-        }
-        .frame(height: 140)
+        LinearGradient(
+            colors: [
+                Color(red: 0.76, green: 0.58, blue: 0.36),
+                Color(red: 0.55, green: 0.38, blue: 0.22)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .frame(height: 150)
         .frame(maxWidth: .infinity)
-    }
-
-    private var symbol: String {
-        switch forum.category {
-        case "Music": "headphones"
-        case "Gaming": "gamecontroller"
-        case "Arts": "paintpalette"
-        case "Sports": "basketball"
-        case "Food": "fork.knife"
-        default: "bubble.left.and.bubble.right"
-        }
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
 
@@ -389,6 +369,7 @@ struct ForumCommentsView: View {
     @State private var draft = ""
     @State private var replyParent: UUID?
     @State private var reporting: ForumComment?
+    @State private var editing: ForumComment?
     @State private var errorMessage: String?
 
     private var topLevel: [ForumComment] {
@@ -399,7 +380,7 @@ struct ForumCommentsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("Comments are anonymous to other students. You can delete a comment you wrote.")
+                    Text("Comments are anonymous to other students. You can edit or delete a comment you wrote.")
                         .font(.caption)
                         .foregroundStyle(HuddleTheme.muted)
                     if topLevel.isEmpty {
@@ -440,6 +421,13 @@ struct ForumCommentsView: View {
         .sheet(item: $reporting) { comment in
             ReportSheet(subject: "forum_comment:\(comment.id.uuidString)", title: "Report comment")
         }
+        .sheet(item: $editing) { comment in
+            HuddleTextEditor(title: "Edit comment", text: comment.body) { body in
+                await communities.editComment(id: comment.id, body: body)
+            } onSaved: {
+                Task { await reload() }
+            }
+        }
     }
 
     private func commentBlock(_ comment: ForumComment, nested: Bool) -> some View {
@@ -452,6 +440,7 @@ struct ForumCommentsView: View {
                 Button("Reply") { replyParent = comment.id }
                 Button("Report") { reporting = comment }
                 if comment.isMine {
+                    Button("Edit") { editing = comment }
                     Button("Delete") {
                         Task {
                             await communities.deleteComment(id: comment.id)

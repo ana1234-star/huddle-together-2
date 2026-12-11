@@ -16,6 +16,11 @@ struct huddle_togetherApp: App {
             ContentView()
                 .environmentObject(session)
                 .environmentObject(session.communities)
+                .onOpenURL { url in
+                    if let huddleID = HuddleInvite.id(from: url) {
+                        session.communities.pendingInviteID = huddleID
+                    }
+                }
         }
     }
 }

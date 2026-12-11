@@ -20,6 +20,9 @@ final class CommunityDirectory: ObservableObject {
     @Published var promptsAreLocal = false
     @Published var highlightedHuddleID: String?
     @Published var discoverableHuddleIDs: [String] = []
+    @Published var releasedResponses: [HuddlePromptResponse] = []
+    @Published var weekVotes: [HuddleVoteTotal] = []
+    @Published var pendingInviteID: String?
 
     private let repository: HuddleRepository
 
@@ -68,6 +71,21 @@ final class CommunityDirectory: ObservableObject {
         } catch {
             communityLog.error("Forums failed: \(error.localizedDescription, privacy: .public)")
             forumStatus = "Forums could not be loaded. Run the forums update in Supabase, then pull to refresh."
+        }
+        do {
+            var responses = try await repository.loadReleasedPromptResponses()
+            for index in responses.indices {
+                let huddleID = responses[index].huddleID
+                if let name = huddles.first(where: { $0.id == huddleID })?.name {
+                    responses[index].huddleName = name
+                }
+            }
+            releasedResponses = responses
+            weekVotes = try await repository.loadWeekVotes()
+        } catch {
+            communityLog.error("Huddle activity failed: \(error.localizedDescription, privacy: .public)")
+            releasedResponses = []
+            weekVotes = []
         }
     }
 
@@ -156,6 +174,9 @@ final class CommunityDirectory: ObservableObject {
         promptsAreLocal = false
         highlightedHuddleID = nil
         discoverableHuddleIDs = []
+        releasedResponses = []
+        weekVotes = []
+        pendingInviteID = nil
     }
 
     /// Huddles whose name, description, or interests match the search and category.
@@ -333,6 +354,24 @@ final class CommunityDirectory: ObservableObject {
         }
     }
 
+    /// Saves an edit to a comment the signed-in student wrote.
+    /// - Parameters:
+    ///   - id: The comment id.
+    ///   - body: The replacement text.
+    /// - Returns: True when the edit was saved.
+    func editComment(id: UUID, body: String) async -> Bool {
+        let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        do {
+            try await repository.updateForumComment(id: id, body: trimmed)
+            return true
+        } catch {
+            communityLog.error("Comment edit failed: \(error.localizedDescription, privacy: .public)")
+            forumStatus = "That comment could not be edited."
+            return false
+        }
+    }
+
     /// Deletes a comment the signed-in student wrote.
     /// - Parameter id: The comment id.
     func deleteComment(id: UUID) async {
@@ -396,6 +435,221 @@ final class CommunityDirectory: ObservableObject {
             statusMessage = text.localizedCaseInsensitiveContains("full")
                 ? "This Huddle is full right now."
                 : "That Huddle could not be updated. Try again."
+        }
+    }
+}
+
+extension CommunityDirectory {
+    /// Loads the conversation for one joined Huddle.
+    /// - Parameter huddleID: The Huddle id.
+    /// - Returns: Messages in the order they were sent.
+    /// - Throws: A database error when the messages cannot be read.
+    func messages(in huddleID: String) async throws -> [HuddleMessage] {
+        try await repository.loadHuddleMessages(huddleID: huddleID)
+    }
+
+    /// Sends a message, then reloads the home feed.
+    /// - Parameters:
+    ///   - huddleID: The Huddle id.
+    ///   - text: The message text.
+    /// - Returns: True when the message was saved.
+    func sendMessage(huddleID: String, text: String) async -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        do {
+            try await repository.sendHuddleMessage(huddleID: huddleID, text: trimmed)
+            updates = try await repository.loadHuddleUpdates()
+            return true
+        } catch {
+            communityLog.error("Huddle message failed: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
+    }
+
+    /// Updates a message the signed-in student wrote.
+    /// - Parameters:
+    ///   - id: The message id.
+    ///   - text: The replacement text.
+    /// - Returns: True when the edit was saved.
+    func editMessage(id: UUID, text: String) async -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        do {
+            try await repository.updateHuddleMessage(id: id, text: trimmed)
+            updates = try await repository.loadHuddleUpdates()
+            return true
+        } catch {
+            communityLog.error("Huddle message edit failed: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
+    }
+
+    /// Deletes a message the signed-in student wrote.
+    /// - Parameter id: The message id.
+    /// - Returns: True when the message was removed.
+    func deleteMessage(id: UUID) async -> Bool {
+        do {
+            try await repository.deleteHuddleMessage(id: id)
+            updates = try await repository.loadHuddleUpdates()
+            return true
+        } catch {
+            communityLog.error("Huddle message delete failed: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
+    }
+
+    /// The signed-in student's answer to today's question, if they wrote one.
+    /// - Parameter huddleID: The Huddle id.
+    /// - Returns: The answer, or nil when they have not answered today.
+    /// - Throws: A database error when the answer cannot be read.
+    func todayResponse(huddleID: String) async throws -> HuddlePromptResponse? {
+        try await repository.myPromptResponse(huddleID: huddleID)
+    }
+
+    /// Saves today's Huddle answer. It stays inside the Huddle until the next day.
+    /// - Parameters:
+    ///   - huddleID: The Huddle id.
+    ///   - promptText: The question being answered.
+    ///   - body: The student's answer.
+    /// - Returns: True when the answer was saved.
+    func answerPrompt(huddleID: String, promptText: String, body: String) async -> Bool {
+        let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        do {
+            try await repository.savePromptResponse(huddleID: huddleID, promptText: promptText, body: trimmed)
+            return true
+        } catch {
+            communityLog.error("Prompt response failed: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
+    }
+
+    /// Likes or unlikes a released anonymous response.
+    /// - Parameters:
+    ///   - id: The response id.
+    ///   - liked: True to like, false to remove the like.
+    func likeReleased(_ liked: Bool, id: UUID) async {
+        do {
+            try await repository.setPromptResponseLiked(id: id, liked: liked)
+            await reloadReleased()
+        } catch {
+            communityLog.error("Prompt like failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// Loads replies on one anonymous response.
+    /// - Parameter responseID: The response id.
+    /// - Returns: Replies in the order they were sent.
+    /// - Throws: A database error when the replies cannot be read.
+    func replies(on responseID: UUID) async throws -> [HuddlePromptReply] {
+        try await repository.loadPromptReplies(responseID: responseID)
+    }
+
+    /// Adds a reply on a released anonymous response.
+    /// - Parameters:
+    ///   - responseID: The response id.
+    ///   - body: The reply text.
+    /// - Returns: True when the reply was saved.
+    func addReply(responseID: UUID, body: String) async -> Bool {
+        let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        do {
+            try await repository.addPromptReply(responseID: responseID, body: trimmed)
+            await reloadReleased()
+            return true
+        } catch {
+            communityLog.error("Prompt reply failed: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
+    }
+
+    /// Updates a reply the signed-in student wrote.
+    /// - Parameters:
+    ///   - id: The reply id.
+    ///   - body: The replacement text.
+    /// - Returns: True when the edit was saved.
+    func editReply(id: UUID, body: String) async -> Bool {
+        let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        do {
+            try await repository.updatePromptReply(id: id, body: trimmed)
+            return true
+        } catch {
+            communityLog.error("Prompt reply edit failed: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
+    }
+
+    /// Deletes a reply the signed-in student wrote.
+    /// - Parameter id: The reply id.
+    /// - Returns: True when the reply was removed.
+    func deleteReply(id: UUID) async -> Bool {
+        do {
+            try await repository.deletePromptReply(id: id)
+            await reloadReleased()
+            return true
+        } catch {
+            communityLog.error("Prompt reply delete failed: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
+    }
+
+    /// Updates an anonymous response the signed-in student wrote.
+    /// - Parameters:
+    ///   - id: The response id.
+    ///   - body: The replacement text.
+    /// - Returns: True when the edit was saved.
+    func editReleased(id: UUID, body: String) async -> Bool {
+        let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        do {
+            try await repository.updatePromptResponse(id: id, body: trimmed)
+            await reloadReleased()
+            return true
+        } catch {
+            communityLog.error("Prompt response edit failed: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
+    }
+
+    /// Deletes an anonymous response the signed-in student wrote.
+    /// - Parameter id: The response id.
+    func deleteReleased(id: UUID) async {
+        do {
+            try await repository.deletePromptResponse(id: id)
+            await reloadReleased()
+        } catch {
+            communityLog.error("Prompt response delete failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// Casts this week's vote for a joined Huddle.
+    /// - Parameter id: The Huddle id.
+    /// - Returns: True when the vote was saved.
+    func vote(for id: String) async -> Bool {
+        do {
+            try await repository.voteForHuddle(id: id)
+            weekVotes = try await repository.loadWeekVotes()
+            return true
+        } catch {
+            communityLog.error("Huddle vote failed: \(error.localizedDescription, privacy: .public)")
+            statusMessage = "That vote could not be saved."
+            return false
+        }
+    }
+
+    private func reloadReleased() async {
+        do {
+            var responses = try await repository.loadReleasedPromptResponses()
+            for index in responses.indices {
+                let huddleID = responses[index].huddleID
+                if let name = huddles.first(where: { $0.id == huddleID })?.name {
+                    responses[index].huddleName = name
+                }
+            }
+            releasedResponses = responses
+        } catch {
+            communityLog.error("Released responses failed: \(error.localizedDescription, privacy: .public)")
         }
     }
 }

@@ -34,6 +34,16 @@ struct ContentView: View {
 }
 
 #Preview("Campus") {
-    ContentView()
-        .environmentObject(HuddleSession())
+    PreviewCampus()
+}
+
+/// Gives the canvas the same shared objects the running app uses.
+private struct PreviewCampus: View {
+    @StateObject private var session = HuddleSession()
+
+    var body: some View {
+        ContentView()
+            .environmentObject(session)
+            .environmentObject(session.communities)
+    }
 }

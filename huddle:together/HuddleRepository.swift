@@ -182,6 +182,111 @@ protocol HuddleRepository: AnyObject {
     /// - Throws: A database error when the student does not own the comment.
     func deleteForumComment(id: UUID) async throws
 
+    /// Updates a comment the signed-in student wrote.
+    /// - Parameters:
+    ///   - id: The comment id.
+    ///   - body: The replacement text.
+    /// - Throws: A database error when the student does not own the comment.
+    func updateForumComment(id: UUID, body: String) async throws
+
+    /// Loads messages in one joined Huddle.
+    /// - Parameter huddleID: The Huddle id.
+    /// - Returns: Messages in the order they were sent.
+    /// - Throws: A database error when the student has not joined.
+    func loadHuddleMessages(huddleID: String) async throws -> [HuddleMessage]
+
+    /// Sends a message in a joined Huddle.
+    /// - Parameters:
+    ///   - huddleID: The Huddle id.
+    ///   - text: The message text.
+    /// - Throws: A database error when the student has not joined.
+    func sendHuddleMessage(huddleID: String, text: String) async throws
+
+    /// Updates a Huddle message the signed-in student wrote.
+    /// - Parameters:
+    ///   - id: The message id.
+    ///   - text: The replacement text.
+    /// - Throws: A database error when the student does not own the message.
+    func updateHuddleMessage(id: UUID, text: String) async throws
+
+    /// Deletes a Huddle message the signed-in student wrote.
+    /// - Parameter id: The message id.
+    /// - Throws: A database error when the student does not own the message.
+    func deleteHuddleMessage(id: UUID) async throws
+
+    /// Loads prompt answers that are old enough to show on Home.
+    /// - Returns: Anonymous responses from previous days.
+    /// - Throws: A database error when the responses cannot be read.
+    func loadReleasedPromptResponses() async throws -> [HuddlePromptResponse]
+
+    /// Loads the signed-in student's answer to today's Huddle question.
+    /// - Parameter huddleID: The Huddle id.
+    /// - Returns: The answer, or nil when they have not answered today.
+    /// - Throws: A database error when the answer cannot be read.
+    func myPromptResponse(huddleID: String) async throws -> HuddlePromptResponse?
+
+    /// Saves today's answer for a joined Huddle.
+    /// - Parameters:
+    ///   - huddleID: The Huddle id.
+    ///   - promptText: The question being answered.
+    ///   - body: The student's answer.
+    /// - Throws: A database error when the student has not joined.
+    func savePromptResponse(huddleID: String, promptText: String, body: String) async throws
+
+    /// Updates an answer the signed-in student wrote.
+    /// - Parameters:
+    ///   - id: The response id.
+    ///   - body: The replacement text.
+    /// - Throws: A database error when the student does not own the answer.
+    func updatePromptResponse(id: UUID, body: String) async throws
+
+    /// Deletes an answer the signed-in student wrote.
+    /// - Parameter id: The response id.
+    /// - Throws: A database error when the student does not own the answer.
+    func deletePromptResponse(id: UUID) async throws
+
+    /// Adds or removes a like on a released Huddle response.
+    /// - Parameters:
+    ///   - id: The response id.
+    ///   - liked: True to like, false to remove the like.
+    /// - Throws: A database error when the like cannot be saved.
+    func setPromptResponseLiked(id: UUID, liked: Bool) async throws
+
+    /// Loads replies on one released Huddle response.
+    /// - Parameter responseID: The response id.
+    /// - Returns: Replies in the order they were sent.
+    /// - Throws: A database error when the replies cannot be read.
+    func loadPromptReplies(responseID: UUID) async throws -> [HuddlePromptReply]
+
+    /// Adds a reply on a released Huddle response.
+    /// - Parameters:
+    ///   - responseID: The response id.
+    ///   - body: The reply text.
+    /// - Throws: A database error when the reply cannot be saved.
+    func addPromptReply(responseID: UUID, body: String) async throws
+
+    /// Updates a reply the signed-in student wrote.
+    /// - Parameters:
+    ///   - id: The reply id.
+    ///   - body: The replacement text.
+    /// - Throws: A database error when the student does not own the reply.
+    func updatePromptReply(id: UUID, body: String) async throws
+
+    /// Deletes a reply the signed-in student wrote.
+    /// - Parameter id: The reply id.
+    /// - Throws: A database error when the student does not own the reply.
+    func deletePromptReply(id: UUID) async throws
+
+    /// Loads this week's real Huddle vote totals.
+    /// - Returns: One total for each Huddle that has a vote.
+    /// - Throws: A database error when the totals cannot be read.
+    func loadWeekVotes() async throws -> [HuddleVoteTotal]
+
+    /// Casts the student's one vote for this week.
+    /// - Parameter id: The Huddle id.
+    /// - Throws: A database error when the student has not joined that Huddle.
+    func voteForHuddle(id: String) async throws
+
     /// Saves a report for later review.
     /// - Parameters:
     ///   - subject: What was reported, such as a post or comment id.

@@ -36,6 +36,11 @@ struct OnboardingView: View {
                 }
                 .opacity(canContinue && !busy ? 1 : 0.45)
                 .disabled(!canContinue || busy)
+                if step > 1 {
+                    Button("Back") { step -= 1 }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(HuddleTheme.muted)
+                }
             }
             .padding(24)
             .background(HuddleTheme.cream)

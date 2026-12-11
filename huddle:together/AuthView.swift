@@ -18,10 +18,10 @@ struct AuthView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text(session.creatingAccount ? "Create your account" : "Welcome back")
+                Text("huddle: together")
                     .font(HuddleTheme.title)
                     .padding(.top, 12)
-                Text("Use the email from your university. Addresses ending in .edu are accepted, along with other supported university domains.")
+                Text(session.creatingAccount ? "Use your university email." : "Welcome back.")
                     .font(HuddleTheme.body)
                     .foregroundStyle(HuddleTheme.muted)
                 field("University email", text: $email)
@@ -31,22 +31,22 @@ struct AuthView: View {
                 SecureField("Password", text: $password)
                     .textContentType(session.creatingAccount ? .newPassword : .password)
                     .huddleField()
-                Text("Use at least 8 characters.")
-                    .font(.caption)
-                    .foregroundStyle(HuddleTheme.muted)
-                HuddleButton(title: session.creatingAccount ? "Create Account" : "Log In") {
+                if let message = session.errorMessage, !message.isEmpty {
+                    Text(message)
+                        .font(.subheadline)
+                        .foregroundStyle(Color(red: 0.62, green: 0.22, blue: 0.15))
+                }
+                HuddleButton(title: session.creatingAccount ? "Create account" : "Sign in") {
                     submit()
                 }
                 .opacity(canSubmit ? 1 : 0.45)
                 .disabled(!canSubmit)
-                Button(session.creatingAccount ? "I already have an account" : "Need an account?") {
+                Button(session.creatingAccount ? "Already have an account? Sign in" : "Need an account?") {
+                    session.errorMessage = nil
                     session.creatingAccount.toggle()
                 }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(HuddleTheme.orange)
-                Button("Back") { session.showWelcome() }
-                    .font(.subheadline)
-                    .foregroundStyle(HuddleTheme.muted)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(HuddleTheme.ink)
             }
             .padding(24)
         }

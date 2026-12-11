@@ -7,37 +7,84 @@ struct HuddlesView: View {
     @State private var search = ""
     @State private var category: String?
     @State private var busyID: String?
+    @State private var openHuddleID: String?
+    @State private var inviteText = ""
+    @State private var showingInvite = false
 
     private var visibleHuddles: [CampusHuddle] {
         communities.filteredHuddles(search: search, category: category)
     }
 
     var body: some View {
+        NavigationStack {
+            huddleList
+                .navigationDestination(item: $openHuddleID) { huddleID in
+                    HuddleConversationView(huddleID: huddleID)
+                }
+        }
+        .task(id: communities.pendingInviteID) {
+            await openPendingInvite()
+        }
+        .sheet(isPresented: $showingInvite) {
+            inviteSheet
+        }
+    }
+
+    private var huddleList: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 Text("Huddles")
                     .font(HuddleTheme.title)
-                Text("Smaller communities around a shared interest. Counts come from students who have actually joined.")
+                Text("Smaller than a forum. Suggestions stay suggestions until you join.")
                     .font(HuddleTheme.body)
                     .foregroundStyle(HuddleTheme.muted)
+                HuddleSearchField(prompt: "Invitation code", text: $inviteText)
+                Button("Join with code") {
+                    Task { await joinFromInvite() }
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(HuddleTheme.ink)
                 HuddleSearchField(prompt: "Search Huddles", text: $search)
                 if let statusMessage = communities.statusMessage {
                     Text(statusMessage)
                         .font(.subheadline)
                         .foregroundStyle(HuddleTheme.orange)
                 }
-                HuddleButton(title: "Show me a Huddle", filled: false) {
-                    communities.highlightRandomHuddle()
-                }
-                categoryChips
-                if showingCurated {
-                    curatedSections
-                }
-                if !communities.joinedHuddles.isEmpty {
-                    HuddleSectionHeader(title: "Joined")
+                HuddleSectionHeader(title: "Your huddles")
+                if communities.joinedHuddles.isEmpty {
+                    Text("You have not joined a huddle yet.")
+                        .foregroundStyle(HuddleTheme.muted)
+                } else {
                     ForEach(communities.joinedHuddles) { huddle in
                         huddleCard(huddle)
                     }
+                }
+                if showingCurated {
+                    HuddleSectionHeader(title: "Suggested for you")
+                    if communities.discoverableHuddles.isEmpty {
+                        Text("Suggestions appear after Huddles load.")
+                            .foregroundStyle(HuddleTheme.muted)
+                    } else {
+                        ForEach(communities.discoverableHuddles) { huddle in
+                            huddleCard(huddle)
+                        }
+                    }
+                    let recommended = communities.recommendedHuddles(matching: session.profile.interests)
+                    if !recommended.isEmpty {
+                        HuddleSectionHeader(title: "Matched to your interests")
+                        ForEach(recommended) { huddle in
+                            huddleCard(huddle)
+                        }
+                    }
+                }
+                Button("Show me another suggestion") {
+                    communities.highlightRandomHuddle()
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(HuddleTheme.orange)
+                categoryChips
+                if showingCurated && !communities.joinedHuddles.isEmpty {
+                    weekSection
                 }
                 HuddleSectionHeader(title: category ?? "All Huddles")
                 if communities.isLoading && communities.huddles.isEmpty {
@@ -61,33 +108,91 @@ struct HuddlesView: View {
         .refreshable { await communities.refresh() }
     }
 
-    private var showingCurated: Bool {
-        search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && category == nil
+    private var weekSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HuddleSectionHeader(
+                title: "This week",
+                detail: "One vote for a Huddle you joined. Totals are real votes, and no student is ranked."
+            )
+            ForEach(communities.joinedHuddles) { huddle in
+                let total = communities.weekVotes.first { $0.huddleID == huddle.id }
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(huddle.name).font(.headline)
+                        Text(voteLabel(total?.voteCount ?? 0))
+                            .font(.caption)
+                            .foregroundStyle(HuddleTheme.muted)
+                    }
+                    Spacer()
+                    Button(total?.voted == true ? "Your vote" : "Vote") {
+                        Task { _ = await communities.vote(for: huddle.id) }
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(HuddleTheme.orange)
+                }
+                .padding(14)
+                .background(HuddleTheme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+        }
     }
 
-    @ViewBuilder
-    private var curatedSections: some View {
-        let recommended = communities.recommendedHuddles(matching: session.profile.interests)
-        return VStack(alignment: .leading, spacing: 20) {
-            if !communities.discoverableHuddles.isEmpty {
-                HuddleSectionHeader(
-                    title: "Discover a Huddle",
-                    detail: "Three communities from the real list. Shuffle them with the button above."
-                )
-                ForEach(communities.discoverableHuddles) { huddle in
-                    huddleCard(huddle)
+    /// A count of real weekly votes.
+    /// - Parameter count: Votes saved this week.
+    /// - Returns: A short label.
+    private func voteLabel(_ count: Int) -> String {
+        switch count {
+        case 0: "No votes yet"
+        case 1: "1 vote"
+        default: "\(count) votes"
+        }
+    }
+
+    private var inviteSheet: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Paste a Huddle invite link, or type the Huddle name.")
+                    .foregroundStyle(HuddleTheme.muted)
+                TextField("Invite link", text: $inviteText)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .huddleField()
+                HuddleButton(title: "Join") {
+                    Task { await joinFromInvite() }
                 }
+                .disabled(inviteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Spacer()
             }
-            if !recommended.isEmpty {
-                HuddleSectionHeader(
-                    title: "Recommended for you",
-                    detail: "Matched to the interests on your profile."
-                )
-                ForEach(recommended) { huddle in
-                    huddleCard(huddle)
+            .padding(24)
+            .huddleScreen()
+            .navigationTitle("Invite")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { showingInvite = false }
                 }
             }
         }
+    }
+
+    private func openPendingInvite() async {
+        guard let huddleID = communities.pendingInviteID else { return }
+        communities.pendingInviteID = nil
+        await communities.join(id: huddleID)
+        openHuddleID = huddleID
+    }
+
+    private func joinFromInvite() async {
+        guard let huddleID = HuddleInvite.id(from: inviteText, huddles: communities.huddles) else {
+            communities.statusMessage = "That invite does not match a Huddle."
+            return
+        }
+        await communities.join(id: huddleID)
+        inviteText = ""
+        showingInvite = false
+        openHuddleID = huddleID
+    }
+
+    private var showingCurated: Bool {
+        search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && category == nil
     }
 
     private var categoryChips: some View {
@@ -120,7 +225,8 @@ struct HuddlesView: View {
     private func huddleCard(_ huddle: CampusHuddle) -> some View {
         HuddleCommunityCard(
             huddle: huddle,
-            highlighted: communities.highlightedHuddleID == huddle.id
+            highlighted: communities.highlightedHuddleID == huddle.id,
+            onOpen: { openHuddleID = huddle.id }
         ) {
             guard busyID == nil else { return }
             busyID = huddle.id

@@ -22,9 +22,8 @@ struct MainTabView: View {
                 .tag(AppTab.profile)
         }
         .tint(HuddleTheme.orange)
-        .environmentObject(tabs)
         .safeAreaInset(edge: .top, spacing: 0) {
-            if tabs.tab != .profile {
+            if tabs.tab != .profile && tabs.tab != .home {
                 HStack {
                     Spacer()
                     ProfileCornerButton()
@@ -34,7 +33,13 @@ struct MainTabView: View {
                 .background(HuddleTheme.cream)
             }
         }
+        .environmentObject(tabs)
         .task { await communities.refresh() }
+        .onChange(of: communities.pendingInviteID) { _, huddleID in
+            if huddleID != nil {
+                tabs.tab = .huddles
+            }
+        }
     }
 }
 
@@ -42,36 +47,85 @@ struct MainTabView: View {
 struct ProfileView: View {
     @EnvironmentObject private var session: HuddleSession
     @EnvironmentObject private var communities: CommunityDirectory
-    @State private var editing = false
     @State private var confirmDelete = false
+    @State private var draft = StudentProfile()
+    @State private var photoItem: PhotosPickerItem?
+    @State private var photoData: Data?
+    @State private var showName = true
+    @State private var notifyComments = true
+    @State private var notifyHuddles = true
+    @State private var notifyPrompts = true
+    @State private var notifyInvites = true
+    @State private var notifyCommunity = true
+    @State private var quietReminders = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                profilePhoto
-                if !session.profile.firstName.isEmpty {
-                    Text(session.profile.firstName)
-                        .font(HuddleTheme.title)
+                Text("Profile")
+                    .font(HuddleTheme.title)
+                if let errorMessage = session.errorMessage {
+                    Text(errorMessage)
+                        .font(.subheadline)
+                        .foregroundStyle(HuddleTheme.orange)
                 }
-                Text("@\(session.profile.username)")
-                    .foregroundStyle(HuddleTheme.orange)
-                if !session.profile.bio.isEmpty {
-                    Text(session.profile.bio)
+                if !draft.firstName.isEmpty {
+                    Text(draft.firstName)
+                        .font(.title3)
                 }
-                chipSection("Interests", values: session.profile.interests)
-                chipSection("Here for", values: session.profile.goals)
-                communitySection("Joined Huddles", names: communities.joinedHuddles.map(\.name))
-                communitySection("Joined Forums", names: communities.joinedForums.map(\.name))
-                HuddleButton(title: "Edit Profile", filled: false) { editing = true }
+                HStack(spacing: 16) {
+                    profilePhoto
+                    PhotosPicker(selection: $photoItem, matching: .images) {
+                        Text("Change photo")
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .background(HuddleTheme.orange)
+                            .foregroundStyle(Color.white)
+                            .clipShape(Capsule())
+                    }
+                }
+                TextField("Username", text: $draft.username)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .huddleField()
+                TextField("First name", text: $draft.firstName)
+                    .huddleField()
+                TextField("Bio", text: $draft.bio, axis: .vertical)
+                    .lineLimit(2...4)
+                    .huddleField()
+                interestChips
+                Text("Here for")
+                    .font(.headline)
+                goalChips
+                Toggle("Show my name inside Huddles", isOn: $showName)
+                    .tint(HuddleTheme.orange)
+                Text("Notifications")
+                    .font(.title3.weight(.semibold))
+                preferenceToggle("Comments and replies", isOn: $notifyComments)
+                preferenceToggle("Huddle activity", isOn: $notifyHuddles)
+                preferenceToggle("Daily prompts", isOn: $notifyPrompts)
+                preferenceToggle("Invitations", isOn: $notifyInvites)
+                preferenceToggle("Community updates", isOn: $notifyCommunity)
+                preferenceToggle("Quiet-huddle reminders", isOn: $quietReminders)
+                HuddleButton(title: "Save") {
+                    Task { await saveProfile() }
+                }
+                .disabled(!draft.isUsernameValid || draft.firstName.trimmingCharacters(in: .whitespaces).isEmpty)
+                communitySection("Forums you created", names: [])
+                communitySection("Reports to review", names: [])
+                communitySection("Joined forums", names: communities.joinedForums.map(\.name))
+                communitySection("Joined huddles", names: communities.joinedHuddles.map(\.name))
                 Button("Sign out") { Task { await session.signOut() } }
-                    .foregroundStyle(HuddleTheme.muted)
+                    .foregroundStyle(Color(red: 0.62, green: 0.22, blue: 0.15))
                 Button("Delete Account", role: .destructive) { confirmDelete = true }
             }
             .padding(24)
         }
         .huddleScreen()
-        .sheet(isPresented: $editing) {
-            ProfileEditor()
+        .onAppear { loadDraft() }
+        .onChange(of: photoItem) { _, item in
+            Task { await loadPhoto(item) }
         }
         .alert("Delete Account", isPresented: $confirmDelete) {
             Button("Cancel", role: .cancel) {}
@@ -83,33 +137,116 @@ struct ProfileView: View {
         }
     }
 
+    private var interestChips: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 108), spacing: 8)], spacing: 8) {
+            ForEach(HuddleInterest.all, id: \.self) { option in
+                choiceChip(option, selected: draft.interests.contains(option)) {
+                    toggle(option, in: &draft.interests)
+                }
+            }
+        }
+    }
+
+    private var goalChips: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
+            ForEach(ConnectionGoal.all, id: \.self) { option in
+                choiceChip(option, selected: draft.goals.contains(option)) {
+                    toggle(option, in: &draft.goals)
+                }
+            }
+        }
+    }
+
+    /// Loads the saved profile into the form.
+    private func loadDraft() {
+        draft = session.profile
+        guard let accountID = session.accountID else { return }
+        let prefs = ProfileExtrasStore.preferences(for: accountID)
+        showName = prefs.showName
+        notifyComments = prefs.comments
+        notifyHuddles = prefs.huddles
+        notifyPrompts = prefs.prompts
+        notifyInvites = prefs.invites
+        notifyCommunity = prefs.community
+        quietReminders = prefs.quietReminders
+    }
+
+    /// Writes the form back to Supabase and keeps the switches on this device.
+    private func saveProfile() async {
+        let saved = await session.saveProfile(draft, photoData: photoData)
+        guard saved, let accountID = session.accountID else { return }
+        ProfileExtrasStore.savePreferences(
+            ProfilePreferences(
+                showName: showName,
+                comments: notifyComments,
+                huddles: notifyHuddles,
+                prompts: notifyPrompts,
+                invites: notifyInvites,
+                community: notifyCommunity,
+                quietReminders: quietReminders
+            ),
+            userID: accountID
+        )
+        photoData = nil
+    }
+
+    /// Reads a replacement profile photo.
+    /// - Parameter item: The photo picker selection.
+    private func loadPhoto(_ item: PhotosPickerItem?) async {
+        guard let item else { return }
+        do {
+            photoData = try await item.loadTransferable(type: Data.self)
+        } catch {
+            photoData = nil
+            session.errorMessage = "That photo could not be opened."
+        }
+    }
+
+    private func toggle(_ option: String, in selection: inout Set<String>) {
+        if selection.contains(option) {
+            selection.remove(option)
+        } else {
+            selection.insert(option)
+        }
+    }
+
+    private func choiceChip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .font(.subheadline.weight(.semibold))
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity)
+            .background(selected ? HuddleTheme.orange : HuddleTheme.beige)
+            .foregroundStyle(selected ? Color.white : HuddleTheme.ink)
+            .clipShape(Capsule())
+    }
+
+    private func preferenceToggle(_ title: String, isOn: Binding<Bool>) -> some View {
+        Toggle(title, isOn: isOn)
+            .tint(Color(red: 0.35, green: 0.72, blue: 0.38))
+    }
+
     private var profilePhoto: some View {
         Group {
-            if let accountID = session.accountID, let image = ProfileExtrasStore.photo(for: accountID) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
+            if let photoData, let image = UIImage(data: photoData) {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else if let accountID = session.accountID, let image = ProfileExtrasStore.photo(for: accountID) {
+                Image(uiImage: image).resizable().scaledToFill()
             } else {
                 Image(systemName: "person.crop.circle.fill")
                     .resizable()
                     .foregroundStyle(HuddleTheme.orange)
             }
         }
-        .frame(width: 96, height: 96)
+        .frame(width: 72, height: 72)
         .clipShape(Circle())
     }
 
-    /// Lists one set of saved profile choices.
-    /// - Parameters:
-    ///   - title: The section title.
-    ///   - values: The chosen words.
-    /// - Returns: A titled group of chips.
-    private func chipSection(_ title: String, values: Set<String>) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.headline)
-            Text(values.isEmpty ? "None yet" : values.sorted().joined(separator: ", "))
-                .foregroundStyle(HuddleTheme.muted)
+    private func emptyCommunityCopy(_ title: String) -> String {
+        switch title {
+        case "Forums you created": "Created forums are not listed on this screen yet."
+        case "Reports to review": "Reports are saved, and this screen does not list them yet."
+        default: "None yet"
         }
     }
 
@@ -122,7 +259,7 @@ struct ProfileView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
                 .font(.headline)
-            Text(names.isEmpty ? "None yet" : names.sorted().joined(separator: ", "))
+            Text(names.isEmpty ? emptyCommunityCopy(title) : names.sorted().joined(separator: ", "))
                 .foregroundStyle(HuddleTheme.muted)
         }
     }

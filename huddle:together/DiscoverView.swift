@@ -68,16 +68,16 @@ struct DiscoverView: View {
                 Button {
                     creatingForum = true
                 } label: {
-                    Image(systemName: "plus.circle.fill")
-                        .font(.title)
-                        .foregroundStyle(HuddleTheme.orange)
+                    Image(systemName: "plus")
+                        .font(.title2.weight(.medium))
+                        .foregroundStyle(HuddleTheme.ink)
                 }
                 .accessibilityLabel("Create a forum")
             }
-            Text("Campus forums you can join. Opening questions are labeled, and posts appear only after a student writes one.")
+            Text("your campus, in conversation")
                 .font(HuddleTheme.body)
                 .foregroundStyle(HuddleTheme.muted)
-            HuddleSearchField(prompt: "Search forums", text: $search)
+            HuddleSearchField(prompt: "Search forums or huddle:music", text: $search)
             if let forumStatus = communities.forumStatus {
                 Text(forumStatus)
                     .font(.subheadline)

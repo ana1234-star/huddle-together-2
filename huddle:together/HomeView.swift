@@ -7,18 +7,10 @@ struct HomeView: View {
     @EnvironmentObject private var tabs: TabRouter
     @State private var openPromptID: String?
 
-    private var greetingName: String {
-        session.profile.firstName.isEmpty ? session.profile.username : session.profile.firstName
-    }
-
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Text("Home")
-                    .font(HuddleTheme.title)
-                Text("Hi \(greetingName). Start with a question from Huddle, or catch up on Huddles you have joined.")
-                    .font(HuddleTheme.body)
-                    .foregroundStyle(HuddleTheme.muted)
+                homeHeader
                 starterSection
                 HuddleSectionHeader(
                     title: "Huddle updates",
@@ -40,6 +32,20 @@ struct HomeView: View {
                 } else {
                     ForEach(communities.updates) { update in
                         updateCard(update)
+                    }
+                }
+                HuddleSectionHeader(
+                    title: "Anonymous Huddle responses",
+                    detail: "Answers from yesterday and earlier. Names stay off these cards."
+                )
+                if communities.releasedResponses.isEmpty {
+                    HuddleEmptyState(
+                        title: "Nothing from yesterday",
+                        message: "Answer today's question inside a Huddle. It can show here tomorrow, without your name."
+                    )
+                } else {
+                    ForEach(communities.releasedResponses) { response in
+                        ReleasedResponseCard(response: response)
                     }
                 }
                 HuddleSectionHeader(
@@ -75,13 +81,55 @@ struct HomeView: View {
         )
     }
 
+    private var homeHeader: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top) {
+                Text("Welcome back.")
+                    .font(HuddleTheme.title)
+                Spacer()
+                homePhoto
+                Button {
+                    tabs.tab = .profile
+                } label: {
+                    Image(systemName: "bell")
+                        .font(.title3)
+                        .foregroundStyle(HuddleTheme.ink)
+                }
+                .accessibilityLabel("Notification preferences")
+            }
+            if !session.profile.username.isEmpty {
+                Text(session.profile.username)
+                    .font(.subheadline)
+                    .foregroundStyle(HuddleTheme.muted)
+            }
+            Text("Posts in forums and huddles stay anonymous on Discover. Names stay inside a huddle when you allow it.")
+                .font(.subheadline)
+                .foregroundStyle(HuddleTheme.ink)
+        }
+    }
+
+    private var homePhoto: some View {
+        Button {
+            tabs.tab = .profile
+        } label: {
+            Group {
+                if let accountID = session.accountID, let image = ProfileExtrasStore.photo(for: accountID) {
+                    Image(uiImage: image).resizable().scaledToFill()
+                } else {
+                    Image(systemName: "person.crop.circle.fill")
+                        .resizable()
+                        .foregroundStyle(HuddleTheme.orange)
+                }
+            }
+            .frame(width: 36, height: 36)
+            .clipShape(Circle())
+        }
+        .accessibilityLabel("Open profile")
+    }
+
     @ViewBuilder
     private var starterSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HuddleSectionHeader(
-                title: "Conversation starters",
-                detail: "Written by Huddle. There are no sample replies."
-            )
             if communities.prompts.isEmpty {
                 HuddleEmptyState(
                     title: communities.promptStatus ?? "No starters right now",

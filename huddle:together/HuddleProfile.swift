@@ -53,6 +53,17 @@ enum UniversityEmail {
     }
 }
 
+/// Switches from the profile screen. They stay on this device.
+struct ProfilePreferences: Codable, Equatable {
+    var showName = true
+    var comments = true
+    var huddles = true
+    var prompts = true
+    var invites = true
+    var community = true
+    var quietReminders = false
+}
+
 /// Stores the profile photo and first name on this device, beside the Supabase profile.
 enum ProfileExtrasStore {
     /// Saves a profile photo for the signed-in user.
@@ -106,6 +117,30 @@ enum ProfileExtrasStore {
         } catch {
             extrasLog.error("The saved profile photo could not be removed: \(error.localizedDescription, privacy: .public)")
         }
+    }
+
+    /// Reads the profile switches saved on this device.
+    /// - Parameter userID: The Supabase user id.
+    /// - Returns: Saved switches, or the defaults when nothing has been saved.
+    static func preferences(for userID: UUID) -> ProfilePreferences {
+        guard let data = UserDefaults.standard.data(forKey: preferenceKey(userID)),
+              let prefs = try? JSONDecoder().decode(ProfilePreferences.self, from: data) else {
+            return ProfilePreferences()
+        }
+        return prefs
+    }
+
+    /// Saves the profile switches on this device.
+    /// - Parameters:
+    ///   - preferences: The switches from the profile screen.
+    ///   - userID: The Supabase user id.
+    static func savePreferences(_ preferences: ProfilePreferences, userID: UUID) {
+        guard let data = try? JSONEncoder().encode(preferences) else { return }
+        UserDefaults.standard.set(data, forKey: preferenceKey(userID))
+    }
+
+    private static func preferenceKey(_ userID: UUID) -> String {
+        "huddle.preferences.\(userID.uuidString)"
     }
 
     private static func nameKey(_ userID: UUID) -> String {

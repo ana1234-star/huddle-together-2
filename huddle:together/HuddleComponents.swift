@@ -79,46 +79,34 @@ struct HuddleEmptyState: View {
 struct HuddleCommunityCard: View {
     let huddle: CampusHuddle
     var highlighted = false
+    var onOpen: (() -> Void)?
     let onMembership: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                Image(systemName: symbol)
-                    .font(.title2)
-                    .foregroundStyle(HuddleTheme.orange)
-                    .frame(width: 44, height: 44)
-                    .background(HuddleTheme.beige, in: Circle())
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(huddle.name)
-                        .font(.headline)
-                    Text(huddle.memberLabel)
-                        .font(.caption)
-                        .foregroundStyle(HuddleTheme.muted)
-                }
-                Spacer()
-            }
+        VStack(alignment: .leading, spacing: 8) {
+            Text(huddle.name)
+                .font(.system(size: 28, weight: .regular, design: .serif))
+            Text(huddleMeta)
+                .font(.caption)
+                .foregroundStyle(HuddleTheme.muted)
             Text(huddle.description)
                 .font(.subheadline)
-                .foregroundStyle(HuddleTheme.muted)
-            if !huddle.interests.isEmpty {
-                Text(huddle.interests.joined(separator: " · "))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(HuddleTheme.orange)
-            }
-            Button(huddle.joined ? "Leave" : "Join") {
-                onMembership()
+            HStack(spacing: 16) {
+                if let onOpen {
+                    Button("Open", action: onOpen)
+                } else if !huddle.joined {
+                    Button("Open") {}
+                        .disabled(true)
+                        .opacity(0.45)
+                }
+                Button(huddle.joined ? "Leave" : "Join", action: onMembership)
             }
             .font(.subheadline.weight(.semibold))
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .background(huddle.joined ? HuddleTheme.beige : HuddleTheme.orange)
-            .foregroundStyle(huddle.joined ? HuddleTheme.ink : Color.white)
-            .clipShape(Capsule())
+            .foregroundStyle(HuddleTheme.orange)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(HuddleTheme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(highlighted ? HuddleTheme.card : HuddleTheme.beige, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay {
             if highlighted {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -127,41 +115,55 @@ struct HuddleCommunityCard: View {
         }
     }
 
-    private var symbol: String {
-        UIImage(systemName: huddle.icon) == nil ? "person.3" : huddle.icon
+    private var huddleMeta: String {
+        let topic = huddle.interests.first ?? "Huddle"
+        let status = huddle.joined ? huddle.memberLabel : "Open to join"
+        return "\(topic) · \(status)"
     }
 }
 
 /// An editorial prompt card. The reply count includes only saved student replies.
 struct StarterPromptCard: View {
-    @EnvironmentObject private var communities: CommunityDirectory
     let prompt: StarterPrompt
     let onOpen: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("From Huddle")
-                .font(.caption.weight(.semibold))
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(HuddleTheme.beige, in: Capsule())
-            Text(prompt.title)
-                .font(.headline)
-            Text(prompt.body)
-                .font(.subheadline)
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(prompt.hashtag)
+                Text("Campus prompt")
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(HuddleTheme.orange)
                 Spacer()
-                Text(prompt.replyLabel)
+                Button(action: onOpen) {
+                    Image(systemName: "ellipsis")
+                        .foregroundStyle(HuddleTheme.ink)
+                }
+                .accessibilityLabel("Open prompt")
             }
-            .font(.caption.weight(.semibold))
-            Button(communities.promptsAreLocal ? "Read" : "Respond", action: onOpen)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(HuddleTheme.orange)
+            Text(prompt.category)
+                .font(.subheadline)
+                .foregroundStyle(HuddleTheme.muted)
+            Text(prompt.body)
+                .font(HuddleTheme.body)
+            HStack(spacing: 18) {
+                Button(action: onOpen) {
+                    Image(systemName: "heart")
+                }
+                .accessibilityLabel("Respond")
+                Button(action: onOpen) {
+                    Image(systemName: "bubble.right")
+                }
+                .accessibilityLabel(prompt.replyLabel)
+                ShareLink(item: "\(prompt.body)\n\(prompt.hashtag)") {
+                    Image(systemName: "square.and.arrow.up")
+                }
+                .accessibilityLabel("Share")
+            }
+            .font(.body)
+            .foregroundStyle(HuddleTheme.muted)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(HuddleTheme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(HuddleTheme.beige, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 }
