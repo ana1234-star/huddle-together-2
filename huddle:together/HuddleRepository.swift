@@ -1,31 +1,7 @@
 import Foundation
 
-/// A person visible inside a huddle the signed-in member has joined.
-struct PublicMember: Identifiable, Codable, Equatable {
-    let id: String
-    let username: String
-    let avatar: Int
-    var contributedThisWeek: Bool
-}
-
-/// A report a moderator can open or resolve.
-struct ReviewReport: Identifiable, Equatable {
-    let id: UUID
-    let subject: String
-    let reason: String
-    let date: Date
-    var status: String
-}
-
-/// The account the screens draw, loaded from the database.
-struct AccountSnapshot: Equatable {
-    var data: LocalData
-    var role: String
-    var membersByHuddle: [String: [PublicMember]]
-}
-
 /// Failures the account screens can show without exposing database details.
-enum HuddleRepositoryError: LocalizedError {
+enum HuddleRepositoryError: LocalizedError, Equatable {
     case missingConfiguration
     case confirmationRequired
     case notSignedIn
@@ -35,14 +11,14 @@ enum HuddleRepositoryError: LocalizedError {
         case .missingConfiguration:
             "Add your Supabase project URL and anon key to Supabase.plist before signing in."
         case .confirmationRequired:
-            "Confirm the email, then sign in. For this prototype, turn off email confirmation in the Supabase Auth settings."
+            "Confirm the email, then sign in."
         case .notSignedIn:
             "Sign in before continuing."
         }
     }
 }
 
-/// Reads and writes the account. Screens never talk to the database directly.
+/// Signs in and deletes an account. Screens never talk to Supabase directly.
 protocol HuddleRepository: AnyObject {
     /// The signed-in user, or nil when nobody is signed in.
     /// - Returns: The auth user id, or nil when the session is missing.
@@ -65,7 +41,7 @@ protocol HuddleRepository: AnyObject {
     /// - Throws: An authentication error when the credentials are rejected.
     func signIn(email: String, password: String) async throws -> UUID
 
-    /// Ends the session and forgets the cached account.
+    /// Ends the session on this device.
     /// - Throws: An error when the server cannot end the session.
     func signOut() async throws
 
@@ -73,84 +49,143 @@ protocol HuddleRepository: AnyObject {
     /// - Throws: An error when deletion is rejected. The caller keeps the person signed in.
     func deleteAccount() async throws
 
-    /// Loads the profile, memberships, messages, blocks, and reports for the signed-in user.
-    /// - Returns: The snapshot the screens display.
-    /// - Throws: A load error. The caller keeps the last good snapshot.
-    func loadAccount() async throws -> AccountSnapshot
+    /// Loads the signed-in student's profile.
+    /// - Parameter userID: The Supabase user id.
+    /// - Returns: The stored profile, or an empty profile when the row is missing.
+    /// - Throws: A database error when the profile cannot be read.
+    func loadProfile(userID: UUID) async throws -> StudentProfile
 
-    /// The last snapshot stored on this device for the signed-in user.
-    /// - Parameter userID: The user whose cache should be read.
-    /// - Returns: The cached snapshot, or nil when this device has none.
-    func cachedAccount(for userID: UUID) -> AccountSnapshot?
-
-    /// Writes the profile and the privacy settings.
+    /// Writes the profile and whether onboarding is finished.
     /// - Parameters:
-    ///   - profile: The username, avatar, interests, and goals to store.
-    ///   - settings: The visibility, messaging, and quiet-hour choices.
-    ///   - userID: The signed-in user.
-    ///   - completedOnboarding: Whether the profile is finished.
-    /// - Throws: A save error. The caller keeps the previous profile on screen.
-    func saveProfile(_ profile: UserProfile, settings: DemoSettings, userID: UUID, completedOnboarding: Bool) async throws
+    ///   - profile: The name, username, bio, interests, and goals to store.
+    ///   - userID: The Supabase user id.
+    ///   - completedOnboarding: Whether the student finished onboarding.
+    /// - Throws: A database error when the profile cannot be saved.
+    func saveProfile(_ profile: StudentProfile, userID: UUID, completedOnboarding: Bool) async throws
 
-    /// Joins a huddle when it still has room. Rejoining keeps growth.
-    /// - Parameter huddleID: The huddle to join.
-    /// - Throws: An error when the huddle is full or the user is signed out.
-    func join(huddleID: String) async throws
+    /// Loads every Huddle with a real member count and whether the student has joined.
+    /// - Returns: The Huddles stored in Supabase.
+    /// - Throws: A database error when the list cannot be read.
+    func loadCampusHuddles() async throws -> [CampusHuddle]
 
-    /// Marks the membership as left without deleting growth.
-    /// - Parameter huddleID: The huddle to leave.
-    /// - Throws: An error when the membership cannot be updated.
-    func leave(huddleID: String) async throws
+    /// Loads recent messages from Huddles the student has joined.
+    /// - Returns: Updates newest first. An empty list means there is no activity yet.
+    /// - Throws: A database error when messages cannot be read.
+    func loadHuddleUpdates() async throws -> [HuddleUpdate]
 
-    /// Stores one message and that member's growth for the huddle.
+    /// Joins a Huddle through the existing database function.
+    /// - Parameter id: The Huddle id.
+    /// - Throws: An error when the Huddle is missing or already at its saved capacity.
+    func joinHuddle(id: String) async throws
+
+    /// Marks the student's membership as left.
+    /// - Parameter id: The Huddle id.
+    /// - Throws: A database error when the membership cannot be updated.
+    func leaveHuddle(id: String) async throws
+
+    /// Loads active editorial prompts and the real replies saved under them.
+    /// - Returns: Prompts in display order. An empty list means none are active.
+    /// - Throws: A database error when the prompts cannot be read.
+    func loadStarterPrompts() async throws -> [StarterPrompt]
+
+    /// Saves the signed-in student's reply to an editorial prompt.
     /// - Parameters:
-    ///   - message: The message to insert. Its id is kept so a realtime echo can be ignored.
-    ///   - growth: The growth state after the local rules run.
-    ///   - huddleID: The huddle that owns the message.
-    ///   - userID: The author.
-    /// - Throws: An error when the author is blocked, not a member, or has messages turned off.
-    func send(_ message: DemoMessage, growth: GrowthState, in huddleID: String, userID: UUID) async throws
+    ///   - promptID: The prompt being answered.
+    ///   - body: The reply text.
+    /// - Throws: A database error when the reply cannot be saved.
+    func addStarterResponse(promptID: String, body: String) async throws
 
-    /// Hides a member and records the block for every device.
+    /// Deletes one of the signed-in student's replies.
+    /// - Parameter id: The reply id.
+    /// - Throws: A database error when the reply cannot be deleted.
+    func deleteStarterResponse(id: UUID) async throws
+
+    /// Loads forums with real member counts and whether the student has joined.
+    /// - Returns: Every forum, including app-provided ones that have no posts yet.
+    /// - Throws: A database error when forums cannot be read.
+    func loadForums() async throws -> [CampusForum]
+
+    /// Loads anonymous posts from forums the student has joined.
+    /// - Returns: Recent posts. An empty list means there is no forum activity yet.
+    /// - Throws: A database error when the feed cannot be read.
+    func loadForumHome() async throws -> [ForumPost]
+
+    /// Loads anonymous posts inside one forum.
+    /// - Parameter forumID: The forum to open.
+    /// - Returns: Posts newest first.
+    /// - Throws: A database error when the posts cannot be read.
+    func loadForumPosts(forumID: UUID) async throws -> [ForumPost]
+
+    /// Loads anonymous comments and replies on one post.
+    /// - Parameter postID: The post to open.
+    /// - Returns: Comments in chronological order.
+    /// - Throws: A database error when comments cannot be read.
+    func loadForumComments(postID: UUID) async throws -> [ForumComment]
+
+    /// Publishes a forum and joins the creator to it.
     /// - Parameters:
-    ///   - userID: The member to block.
-    ///   - name: The name to show in the blocked list.
-    ///   - blockerID: The signed-in user.
-    /// - Throws: An error when the block cannot be saved.
-    func block(userID: String, name: String, blockerID: UUID) async throws
+    ///   - name: The forum name.
+    ///   - description: What the forum is for.
+    ///   - category: The chosen category.
+    ///   - openingQuestion: The first question shown on the card. Empty when there is none.
+    ///   - coverData: Optional JPEG cover. The forum is still created when the upload fails.
+    /// - Returns: The new forum id.
+    /// - Throws: A database error when the forum cannot be created.
+    func createForum(name: String, description: String, category: String, openingQuestion: String, coverData: Data?) async throws -> UUID
 
-    /// Removes a block.
+    /// Joins a forum immediately.
+    /// - Parameter id: The forum id.
+    /// - Throws: A database error when the membership cannot be saved.
+    func joinForum(id: UUID) async throws
+
+    /// Leaves a forum.
+    /// - Parameter id: The forum id.
+    /// - Throws: A database error when the membership cannot be updated.
+    func leaveForum(id: UUID) async throws
+
+    /// Publishes an anonymous forum post for the signed-in member.
     /// - Parameters:
-    ///   - userID: The member to unblock.
-    ///   - blockerID: The signed-in user.
-    /// - Throws: An error when the block cannot be removed.
-    func unblock(userID: String, blockerID: UUID) async throws
+    ///   - forumID: The forum that will contain the post.
+    ///   - body: The post text.
+    /// - Throws: A database error when the student has not joined or the post is rejected.
+    func createForumPost(forumID: UUID, body: String) async throws
 
-    /// Uploads a concern for a moderator.
+    /// Updates a post the signed-in student wrote.
     /// - Parameters:
-    ///   - report: The concern to store.
-    ///   - userID: The person filing it.
-    /// - Throws: An error when the report cannot be saved.
-    func submitReport(_ report: LocalReport, userID: UUID) async throws
+    ///   - id: The post id.
+    ///   - body: The replacement text.
+    /// - Throws: A database error when the student does not own the post.
+    func updateForumPost(id: UUID, body: String) async throws
 
-    /// Open and resolved reports a moderator is allowed to read.
-    /// - Returns: The queue, newest first.
-    /// - Throws: An error when the user is not allowed to read the queue.
-    func openReports() async throws -> [ReviewReport]
+    /// Deletes a post the signed-in student wrote.
+    /// - Parameter id: The post id.
+    /// - Throws: A database error when the student does not own the post.
+    func deleteForumPost(id: UUID) async throws
 
-    /// Marks a report resolved without deleting the conversation.
-    /// - Parameter id: The report to resolve.
-    /// - Throws: An error when the user is not a moderator.
-    func resolveReport(id: UUID) async throws
-
-    /// Saves this device so a new message can send a push.
+    /// Adds or removes the signed-in student's like.
     /// - Parameters:
-    ///   - token: The Apple push token.
-    ///   - timezoneOffsetMinutes: The device offset used for quiet hours.
-    /// - Throws: An error when the token cannot be saved.
-    func registerDevice(token: String, timezoneOffsetMinutes: Int) async throws
+    ///   - postID: The post to like.
+    ///   - liked: True to like, false to remove the like.
+    /// - Throws: A database error when the like cannot be saved.
+    func setForumPostLiked(postID: UUID, liked: Bool) async throws
 
-    /// Listens for new messages and forwards each insert.
-    /// - Parameter onInsert: Called with the message and its huddle id.
-    func observeMessages(_ onInsert: @escaping (DemoMessage, String) -> Void) async
+    /// Adds an anonymous comment or reply.
+    /// - Parameters:
+    ///   - postID: The post being discussed.
+    ///   - parentID: The comment being replied to, or nil for a new comment.
+    ///   - body: The comment text.
+    /// - Throws: A database error when the student has not joined the forum.
+    func addForumComment(postID: UUID, parentID: UUID?, body: String) async throws
+
+    /// Deletes a comment the signed-in student wrote.
+    /// - Parameter id: The comment id.
+    /// - Throws: A database error when the student does not own the comment.
+    func deleteForumComment(id: UUID) async throws
+
+    /// Saves a report for later review.
+    /// - Parameters:
+    ///   - subject: What was reported, such as a post or comment id.
+    ///   - reason: The selected reason and any extra detail.
+    /// - Throws: A database error when the report cannot be saved.
+    func submitReport(subject: String, reason: String) async throws
 }

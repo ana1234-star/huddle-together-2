@@ -87,7 +87,13 @@ values
   ('music', 'Music', 'Swap songs, discover sounds, and find your rhythm together.', 'headphones', array['Music'], array['Make new friends', 'Meet similar people'], 15),
   ('arts', 'Arts', 'Share little creations and big ideas. Every kind of creativity belongs.', 'paintpalette', array['Arts'], array['Find hobby partners', 'Meet similar people'], 15),
   ('dance', 'Dance', 'Explore movement, favorite styles, and the stories behind them.', 'figure.dance', array['Dance'], array['Make new friends', 'Find hobby partners'], 15),
-  ('exploring', 'Just Exploring', 'Follow your curiosity. Discover something new with a friendly circle.', 'sparkles', array['Just Exploring'], array['Make new friends', 'Meet similar people'], 15)
+  ('exploring', 'Just Exploring', 'Follow your curiosity. Discover something new with a friendly circle.', 'sparkles', array['Just Exploring'], array['Make new friends', 'Meet similar people'], 15),
+  ('gaming', 'Gaming', 'Find people for co-op, recommendations, and low-key game nights.', 'gamecontroller', array['Gaming'], array['Make new friends', 'Find hobby partners'], 15),
+  ('food', 'Food', 'Share reliable meals, recipes, and places worth the walk.', 'fork.knife', array['Food'], array['Make new friends', 'Find hobby partners'], 15),
+  ('books', 'Books', 'Talk about what you are reading and what to start next.', 'book', array['Books'], array['Meet similar people', 'Find hobby partners'], 15),
+  ('outdoors', 'Outdoors', 'Walks, parks, and time outside between classes.', 'leaf', array['Outdoors'], array['Make new friends', 'Find hobby partners'], 15),
+  ('travel', 'Travel', 'Weekend ideas, hometowns, and places you want to see.', 'airplane', array['Travel'], array['Make new friends', 'Meet similar people'], 15),
+  ('film', 'Film & TV', 'Shows, films, and what is worth watching together.', 'tv', array['Film & TV'], array['Make new friends', 'Meet similar people'], 15)
 on conflict (id) do nothing;
 
 alter table public.messages replica identity full;
@@ -406,3 +412,8 @@ begin
 exception
   when duplicate_object then null;
 end $$;
+
+-- Editorial prompts and extra Huddles are created in
+-- supabase/migrations/20261211_starter_content.sql.
+-- Run that file on an existing project. A brand-new database should run it
+-- after this script so the starter rows and policies exist.
