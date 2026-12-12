@@ -291,6 +291,15 @@ protocol HuddleRepository: AnyObject {
     /// - Parameters:
     ///   - subject: What was reported, such as a post or comment id.
     ///   - reason: The selected reason and any extra detail.
+    /// - Returns: The saved report id.
     /// - Throws: A database error when the report cannot be saved.
-    func submitReport(subject: String, reason: String) async throws
+    func submitReport(subject: String, reason: String) async throws -> UUID
+
+    /// Emails one saved report to the Huddle review inbox.
+    /// - Parameters:
+    ///   - id: The report id returned by ``submitReport(subject:reason:)``.
+    ///   - subject: What was reported.
+    ///   - reason: The selected reason and any extra detail.
+    /// - Throws: An error when the review email cannot be sent.
+    func emailReport(id: UUID, subject: String, reason: String) async throws
 }

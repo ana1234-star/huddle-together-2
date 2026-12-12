@@ -6,64 +6,113 @@ struct HomeView: View {
     @EnvironmentObject private var communities: CommunityDirectory
     @EnvironmentObject private var tabs: TabRouter
     @State private var openPromptID: String?
+    @State private var openForumID: UUID?
+    @State private var openHuddleID: String?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                homeHeader
-                starterSection
-                HuddleSectionHeader(
-                    title: "Huddle updates",
-                    detail: "Messages from Huddles you belong to."
-                )
-                if let statusMessage = communities.statusMessage {
-                    Text(statusMessage)
-                        .font(.subheadline)
-                        .foregroundStyle(HuddleTheme.orange)
+        NavigationStack {
+            homeFeed
+                .navigationDestination(item: $openForumID) { forumID in
+                    ForumDetailView(forumID: forumID)
                 }
-                if communities.updates.isEmpty {
-                    HuddleEmptyState(
-                        title: "Nothing here yet",
-                        message: "Join a Huddle and the conversation will show up on this feed. Huddle will not add sample posts.",
-                        buttonTitle: "Browse Huddles"
-                    ) {
-                        tabs.tab = .huddles
+                .navigationDestination(item: $openHuddleID) { huddleID in
+                    HuddleConversationView(huddleID: huddleID)
+                }
+                .toolbar(.hidden, for: .navigationBar)
+        }
+    }
+
+    private var homeFeed: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .center, spacing: 12) {
+                    Text("Welcome back.")
+                        .font(HuddleTheme.title)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Spacer(minLength: 8)
+                    ProfileCornerButton()
+                    Button {
+                        tabs.tab = .profile
+                    } label: {
+                        Image(systemName: "bell")
+                            .font(.title3)
+                            .foregroundStyle(HuddleTheme.ink)
                     }
-                } else {
+                    .accessibilityLabel("Notification settings")
+                }
+                if !session.profile.username.isEmpty {
+                    Text(session.profile.username)
+                        .font(.subheadline)
+                        .foregroundStyle(HuddleTheme.muted)
+                        .padding(.top, -6)
+                }
+                Text("Posts in forums and huddles stay anonymous on Discover. Names stay inside a huddle when you allow it.")
+                    .font(.subheadline)
+                    .foregroundStyle(HuddleTheme.ink.opacity(0.85))
+                    .fixedSize(horizontal: false, vertical: true)
+                starterSection
+                if wantsForums {
+                    let forums = suggestedForums
+                    if !forums.isEmpty {
+                        HuddleSectionHeader(title: "Forums for you")
+                        ForEach(forums) { forum in
+                            ForumPreviewCard(forum: forum) {
+                                openForumID = forum.id
+                            } onJoin: {
+                                Task {
+                                    if forum.joined {
+                                        await communities.leaveForum(id: forum.id)
+                                    } else {
+                                        await communities.joinForum(id: forum.id)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if wantsHuddles {
+                    let huddles = suggestedHuddles
+                    if !huddles.isEmpty {
+                        HuddleSectionHeader(title: "Huddles for you")
+                        ForEach(huddles) { huddle in
+                            HuddleCommunityCard(
+                                huddle: huddle,
+                                onOpen: { openHuddleID = huddle.id },
+                                onMembership: {
+                                    Task {
+                                        if huddle.joined {
+                                            await communities.leave(id: huddle.id)
+                                        } else {
+                                            await communities.join(id: huddle.id)
+                                        }
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+                if !communities.updates.isEmpty {
+                    HuddleSectionHeader(title: "Huddle updates")
                     ForEach(communities.updates) { update in
                         updateCard(update)
                     }
                 }
-                HuddleSectionHeader(
-                    title: "Anonymous Huddle responses",
-                    detail: "Answers from yesterday and earlier. Names stay off these cards."
-                )
-                if communities.releasedResponses.isEmpty {
-                    HuddleEmptyState(
-                        title: "Nothing from yesterday",
-                        message: "Answer today's question inside a Huddle. It can show here tomorrow, without your name."
-                    )
-                } else {
+                if !communities.releasedResponses.isEmpty {
+                    HuddleSectionHeader(title: "Anonymous Huddle responses")
                     ForEach(communities.releasedResponses) { response in
                         ReleasedResponseCard(response: response)
                     }
                 }
-                HuddleSectionHeader(
-                    title: "Forum posts",
-                    detail: "Anonymous posts from forums you have joined."
-                )
-                if communities.homeForumPosts.isEmpty {
-                    HuddleEmptyState(
-                        title: "No forum posts yet",
-                        message: "Join a forum and the conversation will show here. Huddle does not add sample posts."
-                    )
-                } else {
+                if !communities.homeForumPosts.isEmpty {
+                    HuddleSectionHeader(title: "Forum posts")
                     ForEach(communities.homeForumPosts) { post in
                         ForumPostCard(post: post)
                     }
                 }
             }
-            .padding(24)
+            .padding(.horizontal, 22)
+            .padding(.vertical, 12)
         }
         .huddleScreen()
         .refreshable { await communities.refresh() }
@@ -81,67 +130,71 @@ struct HomeView: View {
         )
     }
 
-    private var homeHeader: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top) {
-                Text("Welcome back.")
-                    .font(HuddleTheme.title)
-                Spacer()
-                homePhoto
-                Button {
-                    tabs.tab = .profile
-                } label: {
-                    Image(systemName: "bell")
-                        .font(.title3)
-                        .foregroundStyle(HuddleTheme.ink)
-                }
-                .accessibilityLabel("Notification preferences")
-            }
-            if !session.profile.username.isEmpty {
-                Text(session.profile.username)
-                    .font(.subheadline)
-                    .foregroundStyle(HuddleTheme.muted)
-            }
-            Text("Posts in forums and huddles stay anonymous on Discover. Names stay inside a huddle when you allow it.")
-                .font(.subheadline)
-                .foregroundStyle(HuddleTheme.ink)
-        }
-    }
-
-    private var homePhoto: some View {
-        Button {
-            tabs.tab = .profile
-        } label: {
-            Group {
-                if let accountID = session.accountID, let image = ProfileExtrasStore.photo(for: accountID) {
-                    Image(uiImage: image).resizable().scaledToFill()
-                } else {
-                    Image(systemName: "person.crop.circle.fill")
-                        .resizable()
-                        .foregroundStyle(HuddleTheme.orange)
-                }
-            }
-            .frame(width: 36, height: 36)
-            .clipShape(Circle())
-        }
-        .accessibilityLabel("Open profile")
-    }
-
     @ViewBuilder
     private var starterSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             if communities.prompts.isEmpty {
-                HuddleEmptyState(
-                    title: communities.promptStatus ?? "No starters right now",
-                    message: "Prompts can be updated or hidden in Supabase. Hidden prompts disappear from this list."
-                )
+                Text(communities.promptStatus ?? "Campus prompts will show here.")
+                    .font(.subheadline)
+                    .foregroundStyle(HuddleTheme.muted)
+            } else if chosenPrompts.isEmpty {
+                Text("Prompts for the interests you picked will show here.")
+                    .font(.subheadline)
+                    .foregroundStyle(HuddleTheme.muted)
             } else {
-                ForEach(communities.prompts) { prompt in
+                ForEach(chosenPrompts) { prompt in
                     StarterPromptCard(prompt: prompt) {
                         openPromptID = prompt.id
                     }
                 }
             }
+        }
+    }
+
+    /// Prompts that match the interests saved during setup.
+    private var chosenPrompts: [StarterPrompt] {
+        let interests = session.profile.interests
+        guard !interests.isEmpty else { return communities.prompts }
+        return communities.prompts.filter { prompt in
+            interests.contains { interest in
+                prompt.category.localizedCaseInsensitiveContains(interest)
+                    || relatedCategories(for: interest).contains { prompt.category.localizedCaseInsensitiveContains($0) }
+            }
+        }
+    }
+
+    /// Forums that match the interests saved during setup.
+    private var suggestedForums: [CampusForum] {
+        let matched = communities.recommendedForums(matching: session.profile.interests)
+        let source = matched.isEmpty ? [] : matched
+        return Array(source.prefix(3))
+    }
+
+    /// Huddles that match the interests saved during setup.
+    private var suggestedHuddles: [CampusHuddle] {
+        let matched = communities.recommendedHuddles(matching: session.profile.interests)
+        return Array(matched.prefix(3))
+    }
+
+    private var wantsForums: Bool {
+        let goals = session.profile.goals
+        return goals.isEmpty || goals.contains("Big campus forums") || goals.contains("Both")
+    }
+
+    private var wantsHuddles: Bool {
+        let goals = session.profile.goals
+        return goals.isEmpty || goals.contains("Small huddles") || goals.contains("Both")
+    }
+
+    /// Categories a saved interest should also match.
+    /// - Parameter interest: An interest chosen on the setup screen.
+    /// - Returns: Category words used by campus prompts.
+    private func relatedCategories(for interest: String) -> [String] {
+        switch interest {
+        case "Art": ["Art", "Hobbies"]
+        case "Study": ["Study", "College"]
+        case "Campus life": ["Campus"]
+        default: [interest]
         }
     }
 

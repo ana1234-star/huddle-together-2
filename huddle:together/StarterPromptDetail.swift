@@ -7,6 +7,8 @@ struct StarterPromptDetail: View {
     let promptID: String
     @State private var draft = ""
     @State private var sending = false
+    @State private var reportingPrompt = false
+    @State private var reportingReply: StarterResponse?
 
     private var prompt: StarterPrompt? {
         communities.prompts.first { $0.id == promptID }
@@ -80,6 +82,15 @@ struct StarterPromptDetail: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
                 }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Report") { reportingPrompt = true }
+                }
+            }
+            .sheet(isPresented: $reportingPrompt) {
+                ReportSheet(subject: "prompt:\(promptID)", title: "Report prompt")
+            }
+            .sheet(item: $reportingReply) { reply in
+                ReportSheet(subject: "prompt_reply:\(reply.id.uuidString)", title: "Report reply")
             }
         }
     }
@@ -99,6 +110,10 @@ struct StarterPromptDetail: View {
                 }
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(HuddleTheme.muted)
+            } else {
+                Button("Report") { reportingReply = response }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(HuddleTheme.muted)
             }
         }
         .padding(16)

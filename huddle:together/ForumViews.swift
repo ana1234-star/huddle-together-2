@@ -10,18 +10,17 @@ struct ForumPreviewCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Button(action: onOpen) {
-                cover
-            }
-            .buttonStyle(.plain)
-            HStack(alignment: .firstTextBaseline) {
+            cover
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            HStack(alignment: .center, spacing: 12) {
                 Button(action: onOpen) {
                     Text(forum.name)
                         .font(.system(size: 28, weight: .regular, design: .serif))
                         .foregroundStyle(HuddleTheme.ink)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(.plain)
-                Spacer()
                 Button(forum.joined ? "Joined" : "Join Forum", action: onJoin)
                     .font(.subheadline.weight(.semibold))
                     .padding(.horizontal, 14)
@@ -30,22 +29,27 @@ struct ForumPreviewCard: View {
                     .foregroundStyle(Color.white)
                     .clipShape(Capsule())
             }
-            Text(forum.identifier)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(HuddleTheme.orange)
-            Text(forum.joined ? "\(forum.memberLabel) · \(forum.category)" : "Open to join · \(forum.category)")
-                .font(.subheadline)
-                .foregroundStyle(HuddleTheme.muted)
-            if !forum.featuredPrompt.isEmpty {
-                Text(forum.featuredPrompt)
-                    .font(HuddleTheme.body)
-            } else if !forum.description.isEmpty {
-                Text(forum.description)
-                    .font(HuddleTheme.body)
+            Button(action: onOpen) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(forum.identifier)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(HuddleTheme.orange)
+                    Text("\(forum.joined ? "Joined" : "Open to join") · \(forum.category)")
+                        .font(.subheadline)
+                        .foregroundStyle(HuddleTheme.muted)
+                    if !forum.featuredPrompt.isEmpty {
+                        Text(forum.featuredPrompt)
+                            .font(.body)
+                            .foregroundStyle(HuddleTheme.ink)
+                            .padding(.top, 4)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .buttonStyle(.plain)
         }
         .padding(16)
-        .background(HuddleTheme.beige, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(HuddleTheme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
     @ViewBuilder
@@ -56,10 +60,9 @@ struct ForumPreviewCard: View {
             } placeholder: {
                 coverPlaceholder
             }
-            .frame(height: 150)
+            .frame(height: 156)
             .frame(maxWidth: .infinity)
             .clipped()
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         } else {
             coverPlaceholder
         }
@@ -68,15 +71,14 @@ struct ForumPreviewCard: View {
     private var coverPlaceholder: some View {
         LinearGradient(
             colors: [
-                Color(red: 0.76, green: 0.58, blue: 0.36),
-                Color(red: 0.55, green: 0.38, blue: 0.22)
+                Color(red: 0.76, green: 0.58, blue: 0.34),
+                Color(red: 0.55, green: 0.38, blue: 0.20)
             ],
             startPoint: .top,
             endPoint: .bottom
         )
-        .frame(height: 150)
+        .frame(height: 156)
         .frame(maxWidth: .infinity)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
 
@@ -164,7 +166,7 @@ struct ForumPostCard: View {
             EditPostSheet(post: post)
         }
         .sheet(isPresented: $showingShare) {
-            ActivityShare(text: "\(post.forumSlug.isEmpty ? "Huddle" : "huddle:\(post.forumSlug)")\n\(post.body)")
+            HuddleShareSheet(text: sharedPostText)
         }
         .alert("Delete post", isPresented: $confirmDelete) {
             Button("Cancel", role: .cancel) {}
@@ -185,6 +187,11 @@ struct ForumPostCard: View {
             }
         }
         .foregroundStyle(tint ? HuddleTheme.orange : HuddleTheme.muted)
+    }
+
+    private var sharedPostText: String {
+        let source = post.forumName.isEmpty ? "a forum" : post.forumName
+        return "Shared from \(source):\n\(post.body)"
     }
 }
 
@@ -392,7 +399,7 @@ struct ForumCommentsView: View {
                             commentBlock(reply, nested: true)
                         }
                     }
-                    if let replyParent {
+                    if replyParent != nil {
                         Text("Replying to a comment")
                             .font(.caption)
                             .foregroundStyle(HuddleTheme.orange)
@@ -512,7 +519,9 @@ struct ReportSheet: View {
                         .lineLimit(3...5)
                         .huddleField()
                     if submitted {
-                        Text("Report submitted. Huddle will review it.")
+                        Text(communities.lastReportEmailed
+                            ? "Report submitted. An email was sent to Huddle for review."
+                            : (communities.forumStatus ?? "Report submitted. Huddle will review it."))
                             .foregroundStyle(HuddleTheme.orange)
                     }
                     HuddleButton(title: "Submit report") {
@@ -682,6 +691,100 @@ struct ProfileCornerButton: View {
                     .foregroundStyle(HuddleTheme.orange)
             }
         }
+    }
+}
+
+/// Sends text into a Huddle the student already joined, or shares that Huddle's invite.
+struct HuddleShareSheet: View {
+    @EnvironmentObject private var communities: CommunityDirectory
+    @Environment(\.dismiss) private var dismiss
+    let text: String
+    @State private var status = ""
+    @State private var invite: CampusHuddle?
+    @State private var busyID: String?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("Share into a Huddle")
+                        .font(HuddleTheme.section)
+                    Text("People who already joined that Huddle will see this.")
+                        .font(.subheadline)
+                        .foregroundStyle(HuddleTheme.muted)
+                    huddleList(inviteOnly: false)
+                    Text("Invite people")
+                        .font(HuddleTheme.section)
+                        .padding(.top, 8)
+                    Text("Send a link so someone with the app can join.")
+                        .font(.subheadline)
+                        .foregroundStyle(HuddleTheme.muted)
+                    huddleList(inviteOnly: true)
+                    if !status.isEmpty {
+                        Text(status)
+                            .font(.subheadline)
+                            .foregroundStyle(HuddleTheme.orange)
+                    }
+                }
+                .padding(24)
+            }
+            .huddleScreen()
+            .navigationTitle("Share")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+            }
+            .sheet(item: $invite) { huddle in
+                ActivityShare(text: "Join \(huddle.name) in Huddle Together.\n\(HuddleInvite.link(for: huddle.id))")
+            }
+        }
+    }
+
+    /// Lists joined Huddles for sharing a message or sending an invite.
+    /// - Parameter inviteOnly: True when each row should share an invite link.
+    /// - Returns: The rows, or a short note when the student has not joined one.
+    @ViewBuilder
+    private func huddleList(inviteOnly: Bool) -> some View {
+        if communities.joinedHuddles.isEmpty {
+            Text("Join a Huddle first. Then you can share into it and invite people.")
+                .foregroundStyle(HuddleTheme.muted)
+        } else {
+            ForEach(communities.joinedHuddles) { huddle in
+                Button {
+                    if inviteOnly {
+                        invite = huddle
+                    } else {
+                        Task { await share(into: huddle) }
+                    }
+                } label: {
+                    HStack {
+                        Text(inviteOnly ? "Invite to \(huddle.name)" : huddle.name)
+                        Spacer()
+                        if !inviteOnly, busyID == huddle.id {
+                            ProgressView()
+                        } else if inviteOnly {
+                            Image(systemName: "square.and.arrow.up")
+                        }
+                    }
+                    .foregroundStyle(HuddleTheme.ink)
+                    .padding(16)
+                    .background(HuddleTheme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .disabled(busyID != nil && !inviteOnly)
+            }
+        }
+    }
+
+    /// Posts the shared text into one joined Huddle.
+    /// - Parameter huddle: The Huddle that should receive the message.
+    private func share(into huddle: CampusHuddle) async {
+        busyID = huddle.id
+        let saved = await communities.sendMessage(huddleID: huddle.id, text: String(text.prefix(2000)))
+        busyID = nil
+        status = saved ? "Shared in \(huddle.name)." : "That could not be shared into \(huddle.name)."
     }
 }
 

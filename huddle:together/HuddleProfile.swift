@@ -22,9 +22,19 @@ struct StudentProfile: Equatable {
     }
 }
 
+/// Switches on the profile screen for the kinds of reminders a student wants.
+struct HuddleNotificationPrefs: Equatable {
+    var comments = true
+    var huddleActivity = true
+    var dailyPrompts = true
+    var invitations = true
+    var community = true
+    var quietReminders = false
+}
+
 /// Interest choices carried over from the previous onboarding.
 enum HuddleInterest {
-    static let all = ["Sports", "Music", "Arts", "Dance", "Just Exploring"]
+    static let all = ["Music", "Campus life", "Gaming", "Art", "Study", "Greek life", "Sports", "Food"]
 }
 
 /// Connection-goal questions carried over from the previous onboarding.
@@ -51,17 +61,6 @@ enum UniversityEmail {
         if domain.hasSuffix(".edu") { return true }
         return otherSuffixes.contains { domain.hasSuffix($0) }
     }
-}
-
-/// Switches from the profile screen. They stay on this device.
-struct ProfilePreferences: Codable, Equatable {
-    var showName = true
-    var comments = true
-    var huddles = true
-    var prompts = true
-    var invites = true
-    var community = true
-    var quietReminders = false
 }
 
 /// Stores the profile photo and first name on this device, beside the Supabase profile.
@@ -106,6 +105,62 @@ enum ProfileExtrasStore {
         UserDefaults.standard.string(forKey: nameKey(userID)) ?? ""
     }
 
+    /// Whether other members see this student's name inside a Huddle.
+    /// - Parameter userID: The Supabase user id.
+    /// - Returns: True unless the student turned the setting off.
+    static func showsNameInHuddles(for userID: UUID) -> Bool {
+        let key = nameVisibleKey(userID)
+        guard UserDefaults.standard.object(forKey: key) != nil else { return true }
+        return UserDefaults.standard.bool(forKey: key)
+    }
+
+    /// Saves the Huddle name setting on this device.
+    /// - Parameters:
+    ///   - showsName: True when the username should appear on messages.
+    ///   - userID: The Supabase user id.
+    static func setShowsNameInHuddles(_ showsName: Bool, userID: UUID) {
+        UserDefaults.standard.set(showsName, forKey: nameVisibleKey(userID))
+    }
+
+    /// Notification switches saved on this device. They do not send pushes by themselves.
+    /// - Parameter userID: The Supabase user id.
+    /// - Returns: The saved switches, or the defaults from the profile design.
+    static func notificationPrefs(for userID: UUID) -> HuddleNotificationPrefs {
+        let defaults = UserDefaults.standard
+        func value(_ name: String, fallback: Bool) -> Bool {
+            let key = "huddle.notice.\(name).\(userID.uuidString)"
+            guard defaults.object(forKey: key) != nil else { return fallback }
+            return defaults.bool(forKey: key)
+        }
+        return HuddleNotificationPrefs(
+            comments: value("comments", fallback: true),
+            huddleActivity: value("huddle", fallback: true),
+            dailyPrompts: value("prompts", fallback: true),
+            invitations: value("invites", fallback: true),
+            community: value("community", fallback: true),
+            quietReminders: value("quiet", fallback: false)
+        )
+    }
+
+    /// Writes the notification switches for this device.
+    /// - Parameters:
+    ///   - prefs: The switches from the profile screen.
+    ///   - userID: The Supabase user id.
+    static func saveNotificationPrefs(_ prefs: HuddleNotificationPrefs, userID: UUID) {
+        let defaults = UserDefaults.standard
+        let pairs: [(String, Bool)] = [
+            ("comments", prefs.comments),
+            ("huddle", prefs.huddleActivity),
+            ("prompts", prefs.dailyPrompts),
+            ("invites", prefs.invitations),
+            ("community", prefs.community),
+            ("quiet", prefs.quietReminders)
+        ]
+        for pair in pairs {
+            defaults.set(pair.1, forKey: "huddle.notice.\(pair.0).\(userID.uuidString)")
+        }
+    }
+
     /// Removes the local photo and first name after account deletion.
     /// - Parameter userID: The Supabase user id.
     static func remove(userID: UUID) {
@@ -119,32 +174,12 @@ enum ProfileExtrasStore {
         }
     }
 
-    /// Reads the profile switches saved on this device.
-    /// - Parameter userID: The Supabase user id.
-    /// - Returns: Saved switches, or the defaults when nothing has been saved.
-    static func preferences(for userID: UUID) -> ProfilePreferences {
-        guard let data = UserDefaults.standard.data(forKey: preferenceKey(userID)),
-              let prefs = try? JSONDecoder().decode(ProfilePreferences.self, from: data) else {
-            return ProfilePreferences()
-        }
-        return prefs
-    }
-
-    /// Saves the profile switches on this device.
-    /// - Parameters:
-    ///   - preferences: The switches from the profile screen.
-    ///   - userID: The Supabase user id.
-    static func savePreferences(_ preferences: ProfilePreferences, userID: UUID) {
-        guard let data = try? JSONEncoder().encode(preferences) else { return }
-        UserDefaults.standard.set(data, forKey: preferenceKey(userID))
-    }
-
-    private static func preferenceKey(_ userID: UUID) -> String {
-        "huddle.preferences.\(userID.uuidString)"
-    }
-
     private static func nameKey(_ userID: UUID) -> String {
         "huddle.firstName.\(userID.uuidString)"
+    }
+
+    private static func nameVisibleKey(_ userID: UUID) -> String {
+        "huddle.showName.\(userID.uuidString)"
     }
 
     private static func photoURL(for userID: UUID) -> URL {

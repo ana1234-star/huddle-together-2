@@ -11,6 +11,7 @@ struct HuddleConversationView: View {
     @State private var errorMessage: String?
     @State private var showingShare = false
     @State private var reporting = false
+    @State private var reportingMessage: HuddleMessage?
     @State private var editingMessage: HuddleMessage?
 
     private var huddle: CampusHuddle? {
@@ -75,6 +76,9 @@ struct HuddleConversationView: View {
         .sheet(isPresented: $reporting) {
             ReportSheet(subject: "huddle:\(huddleID)", title: "Report Huddle")
         }
+        .sheet(item: $reportingMessage) { message in
+            ReportSheet(subject: "huddle_message:\(message.id.uuidString)", title: "Report message")
+        }
         .sheet(item: $editingMessage) { message in
             HuddleTextEditor(title: "Edit message", text: message.text) { body in
                 await communities.editMessage(id: message.id, text: body)
@@ -136,6 +140,7 @@ struct HuddleConversationView: View {
                         }
                     }
                 }
+                Button("Report") { reportingMessage = message }
             }
             .font(.caption.weight(.semibold))
             Text(message.text)
@@ -280,6 +285,7 @@ struct PromptRepliesView: View {
     @State private var draft = ""
     @State private var errorMessage: String?
     @State private var editing: HuddlePromptReply?
+    @State private var reportingReply: HuddlePromptReply?
 
     var body: some View {
         NavigationStack {
@@ -311,6 +317,10 @@ struct PromptRepliesView: View {
                                 }
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(HuddleTheme.muted)
+                            } else {
+                                Button("Report") { reportingReply = reply }
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(HuddleTheme.muted)
                             }
                         }
                         .padding(14)
@@ -335,6 +345,9 @@ struct PromptRepliesView: View {
             .huddleScreen()
             .navigationTitle("Replies")
             .task { await reload() }
+            .sheet(item: $reportingReply) { reply in
+                ReportSheet(subject: "huddle_reply:\(reply.id.uuidString)", title: "Report reply")
+            }
         }
         .sheet(item: $editing) { reply in
             HuddleTextEditor(title: "Edit reply", text: reply.body) { body in

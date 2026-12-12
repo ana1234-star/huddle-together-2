@@ -409,7 +409,7 @@ enum HuddleTimestamp {
     /// Parses a Postgres timestamp, including fractional seconds.
     /// - Parameter value: The timestamp text from Supabase.
     /// - Returns: The date, or nil when the text is not a timestamp.
-    static func date(from value: String) -> Date? {
+    nonisolated static func date(from value: String) -> Date? {
         let fractional = ISO8601DateFormatter()
         fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         if let date = fractional.date(from: value) { return date }

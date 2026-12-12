@@ -16,6 +16,7 @@ final class CommunityDirectory: ObservableObject {
     @Published var statusMessage: String?
     @Published var promptStatus: String?
     @Published var forumStatus: String?
+    @Published var lastReportEmailed = false
     /// True when prompts are the built-in copy because the Supabase table is not installed yet.
     @Published var promptsAreLocal = false
     @Published var highlightedHuddleID: String?
@@ -66,11 +67,16 @@ final class CommunityDirectory: ObservableObject {
         }
         do {
             forums = try await repository.loadForums()
-            homeForumPosts = try await repository.loadForumHome()
             forumStatus = nil
         } catch {
             communityLog.error("Forums failed: \(error.localizedDescription, privacy: .public)")
-            forumStatus = "Forums could not be loaded. Run the forums update in Supabase, then pull to refresh."
+            forumStatus = "Forums could not be loaded. Pull down to try again."
+        }
+        do {
+            homeForumPosts = try await repository.loadForumHome()
+        } catch {
+            communityLog.error("Forum home feed failed: \(error.localizedDescription, privacy: .public)")
+            homeForumPosts = []
         }
         do {
             var responses = try await repository.loadReleasedPromptResponses()
@@ -384,14 +390,23 @@ final class CommunityDirectory: ObservableObject {
         }
     }
 
-    /// Saves a report of a post, comment, or forum.
+    /// Saves a report and emails it to the Huddle review inbox.
     /// - Parameters:
     ///   - subject: What was reported.
     ///   - reason: The selected reason and extra detail.
     /// - Returns: True when the report was saved.
     func report(subject: String, reason: String) async -> Bool {
+        lastReportEmailed = false
         do {
-            try await repository.submitReport(subject: subject, reason: reason)
+            let reportID = try await repository.submitReport(subject: subject, reason: reason)
+            do {
+                try await repository.emailReport(id: reportID, subject: subject, reason: reason)
+                lastReportEmailed = true
+                forumStatus = nil
+            } catch {
+                communityLog.error("Report email failed: \(error.localizedDescription, privacy: .public)")
+                forumStatus = "Report saved. The review email could not be sent."
+            }
             return true
         } catch {
             communityLog.error("Report failed: \(error.localizedDescription, privacy: .public)")

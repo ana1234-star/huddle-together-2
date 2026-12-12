@@ -136,13 +136,52 @@ extension SupabaseHuddleRepository {
             .execute()
     }
 
-    func submitReport(subject: String, reason: String) async throws {
+    func submitReport(subject: String, reason: String) async throws -> UUID {
         guard let userID = try await currentUserID() else { throw HuddleRepositoryError.notSignedIn }
         let trimmed = String(reason.prefix(2000))
-        try await connectedClient()
+        let created: ReportIDRow = try await connectedClient()
             .from("reports")
             .insert(ReportInsert(reporterID: userID, subject: subject, reason: trimmed))
+            .select("id")
+            .single()
             .execute()
+            .value
+        return created.id
+    }
+
+    func emailReport(id: UUID, subject: String, reason: String) async throws {
+        let inbox = "huddle.together.app@gmail.com"
+        guard let url = URL(string: "https://formsubmit.co/ajax/\(inbox)") else {
+            throw URLError(.badURL)
+        }
+        let message = [
+            "Report id: \(id.uuidString)",
+            "What was reported: \(subject)",
+            "Reason: \(reason)"
+        ].joined(separator: "\n")
+        let payload: [String: String] = [
+            "_subject": "Huddle report: \(subject)",
+            "_captcha": "false",
+            "_template": "box",
+            "message": message
+        ]
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw URLError(.badServerResponse)
+        }
+        if let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            if let success = body["success"] as? String, success.lowercased() == "false" {
+                throw URLError(.cannotParseResponse)
+            }
+            if let success = body["success"] as? Bool, !success {
+                throw URLError(.cannotParseResponse)
+            }
+        }
     }
 
     private var coverBaseURL: URL? {
@@ -341,7 +380,7 @@ private struct ForumInsert: Encodable {
     }
 }
 
-private struct ForumIDRow: Decodable {
+private struct ForumIDRow: nonisolated Decodable {
     let id: UUID
 }
 
@@ -394,6 +433,10 @@ private struct ForumCommentInsert: Encodable {
         case parentID = "parent_id"
         case authorID = "author_id"
     }
+}
+
+private struct ReportIDRow: nonisolated Decodable {
+    let id: UUID
 }
 
 private struct ReportInsert: Encodable {

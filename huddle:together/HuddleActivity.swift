@@ -366,8 +366,8 @@ extension SupabaseHuddleRepository {
             .limit(1)
             .execute()
             .value
+        guard ProfileExtrasStore.showsNameInHuddles(for: userID) else { return "Anonymous" }
         let name = rows.first?.username.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard ProfileExtrasStore.preferences(for: userID).showName else { return "Student" }
         return name.isEmpty ? "Student" : name
     }
 }

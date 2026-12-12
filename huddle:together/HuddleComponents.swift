@@ -22,14 +22,65 @@ struct HuddleSearchField: View {
     @Binding var text: String
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(HuddleTheme.muted)
-            TextField(prompt, text: $text)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
+        TextField(prompt, text: $text)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .huddleField()
+    }
+}
+
+/// Wraps chips onto as many rows as they need, sized to their text.
+struct ChipFlow: Layout {
+    var spacing: CGFloat = 8
+
+    /// Measures the wrapped rows.
+    /// - Parameters:
+    ///   - proposal: The width offered by the parent.
+    ///   - subviews: The chips to place.
+    ///   - cache: Unused layout cache.
+    /// - Returns: The size of every row stacked together.
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 0
+        let rows = rows(for: subviews, maxWidth: width)
+        let height = rows.reduce(CGFloat(0)) { total, row in
+            total + (row.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0)
+        } + spacing * CGFloat(max(rows.count - 1, 0))
+        return CGSize(width: width, height: height)
+    }
+
+    /// Places each chip on the next open row.
+    /// - Parameters:
+    ///   - bounds: The rectangle assigned to the flow.
+    ///   - proposal: The width offered by the parent.
+    ///   - subviews: The chips to place.
+    ///   - cache: Unused layout cache.
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in rows(for: subviews, maxWidth: bounds.width) {
+            var x = bounds.minX
+            let rowHeight = row.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
+            for subview in row {
+                let size = subview.sizeThatFits(.unspecified)
+                subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: size.width, height: size.height))
+                x += size.width + spacing
+            }
+            y += rowHeight + spacing
         }
-        .huddleField()
+    }
+
+    private func rows(for subviews: Subviews, maxWidth: CGFloat) -> [[LayoutSubview]] {
+        var rows: [[LayoutSubview]] = [[]]
+        var used: CGFloat = 0
+        for subview in subviews {
+            let width = subview.sizeThatFits(.unspecified).width
+            if used > 0, used + width > maxWidth {
+                rows.append([])
+                used = 0
+            }
+            rows[rows.count - 1].append(subview)
+            used += width + spacing
+        }
+        return rows
     }
 }
 
@@ -41,7 +92,7 @@ struct HuddleSectionHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
-                .font(.title3.weight(.semibold))
+                .font(HuddleTheme.section)
             if let detail {
                 Text(detail)
                     .font(.subheadline)
@@ -86,27 +137,24 @@ struct HuddleCommunityCard: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(huddle.name)
                 .font(.system(size: 28, weight: .regular, design: .serif))
-            Text(huddleMeta)
-                .font(.caption)
+            Text("\(huddle.interests.first ?? "Huddle") · \(huddle.joined ? "Joined" : "Open to join")")
+                .font(.subheadline)
                 .foregroundStyle(HuddleTheme.muted)
             Text(huddle.description)
-                .font(.subheadline)
+                .font(.body)
             HStack(spacing: 16) {
                 if let onOpen {
                     Button("Open", action: onOpen)
-                } else if !huddle.joined {
-                    Button("Open") {}
-                        .disabled(true)
-                        .opacity(0.45)
                 }
                 Button(huddle.joined ? "Leave" : "Join", action: onMembership)
             }
-            .font(.subheadline.weight(.semibold))
+            .font(.body.weight(.semibold))
             .foregroundStyle(HuddleTheme.orange)
+            .buttonStyle(.plain)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(highlighted ? HuddleTheme.card : HuddleTheme.beige, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(HuddleTheme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay {
             if highlighted {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -114,11 +162,27 @@ struct HuddleCommunityCard: View {
             }
         }
     }
+}
 
-    private var huddleMeta: String {
-        let topic = huddle.interests.first ?? "Huddle"
-        let status = huddle.joined ? huddle.memberLabel : "Open to join"
-        return "\(topic) · \(status)"
+/// Remembers which campus prompts this phone has liked. The heart stays on this device.
+private enum PromptLikeStore {
+    /// Whether this prompt's heart is filled.
+    /// - Parameter promptID: The campus prompt id.
+    /// - Returns: True when the heart was turned on.
+    static func isLiked(_ promptID: String) -> Bool {
+        UserDefaults.standard.bool(forKey: key(promptID))
+    }
+
+    /// Saves or clears the red heart for one prompt.
+    /// - Parameters:
+    ///   - liked: True to fill the heart.
+    ///   - promptID: The campus prompt id.
+    static func set(_ liked: Bool, promptID: String) {
+        UserDefaults.standard.set(liked, forKey: key(promptID))
+    }
+
+    private static func key(_ promptID: String) -> String {
+        "huddle.promptLike.\(promptID)"
     }
 }
 
@@ -126,44 +190,73 @@ struct HuddleCommunityCard: View {
 struct StarterPromptCard: View {
     let prompt: StarterPrompt
     let onOpen: () -> Void
+    @State private var showingShare = false
+    @State private var showingReport = false
+    @State private var showingMenu = false
+    @State private var liked = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Campus prompt")
-                    .font(.caption.weight(.semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(HuddleTheme.orange)
                 Spacer()
-                Button(action: onOpen) {
+                Button {
+                    showingMenu = true
+                } label: {
                     Image(systemName: "ellipsis")
-                        .foregroundStyle(HuddleTheme.ink)
+                        .foregroundStyle(HuddleTheme.ink.opacity(0.7))
+                        .frame(width: 32, height: 32)
                 }
-                .accessibilityLabel("Open prompt")
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Prompt menu")
             }
             Text(prompt.category)
                 .font(.subheadline)
                 .foregroundStyle(HuddleTheme.muted)
             Text(prompt.body)
-                .font(HuddleTheme.body)
-            HStack(spacing: 18) {
-                Button(action: onOpen) {
-                    Image(systemName: "heart")
+                .font(.body)
+            HStack(spacing: 22) {
+                Button {
+                    liked.toggle()
+                    PromptLikeStore.set(liked, promptID: prompt.id)
+                } label: {
+                    Image(systemName: liked ? "heart.fill" : "heart")
+                        .foregroundStyle(liked ? Color.red : HuddleTheme.ink.opacity(0.75))
                 }
-                .accessibilityLabel("Respond")
+                .buttonStyle(.borderless)
+                .accessibilityLabel(liked ? "Unlike" : "Like")
                 Button(action: onOpen) {
                     Image(systemName: "bubble.right")
+                        .foregroundStyle(HuddleTheme.ink.opacity(0.75))
                 }
+                .buttonStyle(.borderless)
                 .accessibilityLabel(prompt.replyLabel)
-                ShareLink(item: "\(prompt.body)\n\(prompt.hashtag)") {
+                Button {
+                    showingShare = true
+                } label: {
                     Image(systemName: "square.and.arrow.up")
+                        .foregroundStyle(HuddleTheme.ink.opacity(0.75))
                 }
-                .accessibilityLabel("Share")
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Share into a Huddle or invite")
             }
             .font(.body)
-            .foregroundStyle(HuddleTheme.muted)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(HuddleTheme.beige, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(HuddleTheme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .onAppear { liked = PromptLikeStore.isLiked(prompt.id) }
+        .confirmationDialog("Prompt", isPresented: $showingMenu, titleVisibility: .hidden) {
+            Button("Report") { showingReport = true }
+            Button("Cancel", role: .cancel) {}
+        }
+        .sheet(isPresented: $showingShare) {
+            HuddleShareSheet(text: "\(prompt.title)\n\(prompt.body)")
+        }
+        .sheet(isPresented: $showingReport) {
+            ReportSheet(subject: "prompt:\(prompt.id)", title: "Report prompt")
+        }
     }
 }

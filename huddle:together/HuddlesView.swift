@@ -15,9 +15,16 @@ struct HuddlesView: View {
         communities.filteredHuddles(search: search, category: category)
     }
 
+    private var suggestedHuddles: [CampusHuddle] {
+        let recommended = communities.recommendedHuddles(matching: session.profile.interests)
+        if !recommended.isEmpty { return recommended }
+        return communities.discoverableHuddles
+    }
+
     var body: some View {
         NavigationStack {
             huddleList
+                .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(item: $openHuddleID) { huddleID in
                     HuddleConversationView(huddleID: huddleID)
                 }
@@ -32,19 +39,22 @@ struct HuddlesView: View {
 
     private var huddleList: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 12) {
                 Text("Huddles")
                     .font(HuddleTheme.title)
                 Text("Smaller than a forum. Suggestions stay suggestions until you join.")
-                    .font(HuddleTheme.body)
+                    .font(.body)
                     .foregroundStyle(HuddleTheme.muted)
-                HuddleSearchField(prompt: "Invitation code", text: $inviteText)
+                TextField("Invitation code", text: $inviteText)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .huddleField()
                 Button("Join with code") {
                     Task { await joinFromInvite() }
                 }
-                .font(.subheadline.weight(.semibold))
+                .font(.body.weight(.semibold))
                 .foregroundStyle(HuddleTheme.ink)
-                HuddleSearchField(prompt: "Search Huddles", text: $search)
+                .buttonStyle(.plain)
                 if let statusMessage = communities.statusMessage {
                     Text(statusMessage)
                         .font(.subheadline)
@@ -59,25 +69,17 @@ struct HuddlesView: View {
                         huddleCard(huddle)
                     }
                 }
-                if showingCurated {
-                    HuddleSectionHeader(title: "Suggested for you")
-                    if communities.discoverableHuddles.isEmpty {
-                        Text("Suggestions appear after Huddles load.")
-                            .foregroundStyle(HuddleTheme.muted)
-                    } else {
-                        ForEach(communities.discoverableHuddles) { huddle in
-                            huddleCard(huddle)
-                        }
-                    }
-                    let recommended = communities.recommendedHuddles(matching: session.profile.interests)
-                    if !recommended.isEmpty {
-                        HuddleSectionHeader(title: "Matched to your interests")
-                        ForEach(recommended) { huddle in
-                            huddleCard(huddle)
-                        }
+                HuddleSectionHeader(title: "Suggested for you")
+                if suggestedHuddles.isEmpty {
+                    Text("Suggestions appear when Huddles are in the database.")
+                        .foregroundStyle(HuddleTheme.muted)
+                } else {
+                    ForEach(suggestedHuddles) { huddle in
+                        huddleCard(huddle)
                     }
                 }
-                Button("Show me another suggestion") {
+                HuddleSearchField(prompt: "Search Huddles", text: $search)
+                Button("Show me a Huddle") {
                     communities.highlightRandomHuddle()
                 }
                 .font(.subheadline.weight(.semibold))
@@ -86,23 +88,26 @@ struct HuddlesView: View {
                 if showingCurated && !communities.joinedHuddles.isEmpty {
                     weekSection
                 }
-                HuddleSectionHeader(title: category ?? "All Huddles")
-                if communities.isLoading && communities.huddles.isEmpty {
-                    ProgressView("Loading Huddles")
-                } else if visibleHuddles.isEmpty {
-                    HuddleEmptyState(
-                        title: "No Huddle in this list",
-                        message: category == nil
-                            ? "There are no matching Huddles in the database."
-                            : "No \(category ?? "selected") Huddle exists yet. This category is only a filter, not a made-up group."
-                    )
-                } else {
-                    ForEach(visibleHuddles) { huddle in
-                        huddleCard(huddle)
+                if !showingCurated {
+                    HuddleSectionHeader(title: category ?? "All Huddles")
+                    if communities.isLoading && communities.huddles.isEmpty {
+                        ProgressView("Loading Huddles")
+                    } else if visibleHuddles.isEmpty {
+                        HuddleEmptyState(
+                            title: "No Huddle in this list",
+                            message: category == nil
+                                ? "There are no matching Huddles in the database."
+                                : "No \(category ?? "selected") Huddle exists yet. This category is only a filter, not a made-up group."
+                        )
+                    } else {
+                        ForEach(visibleHuddles) { huddle in
+                            huddleCard(huddle)
+                        }
                     }
                 }
             }
-            .padding(24)
+            .padding(.horizontal, 22)
+            .padding(.vertical, 12)
         }
         .huddleScreen()
         .refreshable { await communities.refresh() }
