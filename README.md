@@ -14,7 +14,7 @@ A campus community app for finding people through forums and smaller Huddles.
 
 ## Setup
 
-`Supabase.plist` holds the project URL and anon key. It stays on this computer and is not committed.
+`Supabase.plist` is in the repo so a teammate can run the app against the shared project. It holds the project URL and the publishable key. The secret key stays out of GitHub.
 
 Run these files in the Supabase SQL editor, in order, on the existing project:
 
