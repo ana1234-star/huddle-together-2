@@ -70,6 +70,8 @@ struct StarterResponse: Identifiable, Equatable {
     let body: String
     let createdAt: Date?
     let isMine: Bool
+    /// Kept off screen when the name is hidden. Used only for Block.
+    let authorID: UUID?
 }
 
 /// Interest labels used to browse Huddles. A label is not a community by itself.

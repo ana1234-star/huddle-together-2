@@ -91,6 +91,7 @@ struct ForumPostCard: View {
     @State private var showingReport = false
     @State private var showingEdit = false
     @State private var confirmDelete = false
+    @State private var confirmBlock = false
     @State private var showingShare = false
 
     var body: some View {
@@ -147,8 +148,16 @@ struct ForumPostCard: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(HuddleTheme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .blockConfirmation(
+            isPresented: $confirmBlock,
+            userID: post.authorID,
+            subject: "forum_post:\(post.id.uuidString)"
+        )
         .confirmationDialog("Post", isPresented: $showingMenu, titleVisibility: .hidden) {
             Button("Report post") { showingReport = true }
+            if !post.isMine {
+                Button("Block") { confirmBlock = true }
+            }
             Button("Share post") { showingShare = true }
             if post.isMine {
                 Button("Edit post") { showingEdit = true }
@@ -264,6 +273,9 @@ struct ForumDetailView: View {
         .navigationTitle(forum?.name ?? "Forum")
         .navigationBarTitleDisplayMode(.inline)
         .task { await loadPosts() }
+        .onChange(of: communities.blockRevision) { _, _ in
+            Task { await loadPosts() }
+        }
         .sheet(isPresented: $composing) {
             NewPostSheet(forumID: forumID) {
                 Task { await loadPosts() }
@@ -376,6 +388,7 @@ struct ForumCommentsView: View {
     @State private var draft = ""
     @State private var replyParent: UUID?
     @State private var reporting: ForumComment?
+    @State private var blocking: ForumComment?
     @State private var editing: ForumComment?
     @State private var errorMessage: String?
 
@@ -424,7 +437,18 @@ struct ForumCommentsView: View {
             .huddleScreen()
             .navigationTitle("Comments")
             .task { await reload() }
+            .onChange(of: communities.blockRevision) { _, _ in
+                Task { await reload() }
+            }
         }
+        .blockConfirmation(
+            isPresented: Binding(
+                get: { blocking != nil },
+                set: { if !$0 { blocking = nil } }
+            ),
+            userID: blocking?.authorID,
+            subject: "forum_comment:\(blocking?.id.uuidString ?? "")"
+        )
         .sheet(item: $reporting) { comment in
             ReportSheet(subject: "forum_comment:\(comment.id.uuidString)", title: "Report comment")
         }
@@ -446,6 +470,11 @@ struct ForumCommentsView: View {
             HStack {
                 Button("Reply") { replyParent = comment.id }
                 Button("Report") { reporting = comment }
+                if !comment.isMine {
+                    Button("Block") {
+                        blocking = comment
+                    }
+                }
                 if comment.isMine {
                     Button("Edit") { editing = comment }
                     Button("Delete") {

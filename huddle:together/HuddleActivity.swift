@@ -8,6 +8,8 @@ struct HuddleMessage: Identifiable, Equatable {
     let text: String
     let createdAt: Date?
     let isMine: Bool
+    /// The account that sent the message. Nil after that account is deleted.
+    let authorID: UUID?
 }
 
 /// An anonymous answer that is old enough to leave its Huddle.
@@ -23,6 +25,8 @@ struct HuddlePromptResponse: Identifiable, Equatable {
     let likeCount: Int
     let likedByMe: Bool
     let replyCount: Int
+    /// Kept off screen for released responses. Used only for Block.
+    let authorID: UUID?
 }
 
 /// A reply on an anonymous Huddle response. The author name stays off screen.
@@ -31,6 +35,8 @@ struct HuddlePromptReply: Identifiable, Equatable {
     let body: String
     let createdAt: Date?
     let isMine: Bool
+    /// Kept off screen. Used only so Block can hide this author's replies.
+    let authorID: UUID?
 }
 
 /// Real votes for one Huddle during the current week.
@@ -126,6 +132,7 @@ enum HuddleInvite {
 extension SupabaseHuddleRepository {
     func loadHuddleMessages(huddleID: String) async throws -> [HuddleMessage] {
         let userID = try await currentUserID()
+        let blocked = (try? await blockedAuthorIDs()) ?? []
         let rows: [ActivityMessageRow] = try await connectedClient()
             .from("messages")
             .select("id,author_id,author_name,text,created_at")
@@ -140,8 +147,12 @@ extension SupabaseHuddleRepository {
                 authorName: row.authorName,
                 text: row.text,
                 createdAt: HuddleTimestamp.date(from: row.createdAt),
-                isMine: row.authorID == userID
+                isMine: row.authorID == userID,
+                authorID: row.authorID
             )
+        }.filter { message in
+            guard let authorID = message.authorID else { return true }
+            return !blocked.contains(authorID)
         }
     }
 
@@ -176,6 +187,7 @@ extension SupabaseHuddleRepository {
 
     func loadReleasedPromptResponses() async throws -> [HuddlePromptResponse] {
         let userID = try await currentUserID()
+        let blocked = (try? await blockedAuthorIDs()) ?? []
         let today = HuddleCalendarDay.stamp()
         let rows: [PromptResponseRow] = try await connectedClient()
             .from("huddle_prompt_responses")
@@ -208,8 +220,12 @@ extension SupabaseHuddleRepository {
                 isMine: row.authorID == userID,
                 likeCount: responseLikes.count,
                 likedByMe: responseLikes.contains { $0.userID == userID },
-                replyCount: replyCount
+                replyCount: replyCount,
+                authorID: row.authorID
             )
+        }.filter { response in
+            guard let authorID = response.authorID else { return true }
+            return !blocked.contains(authorID)
         }
     }
 
@@ -236,7 +252,8 @@ extension SupabaseHuddleRepository {
             isMine: true,
             likeCount: 0,
             likedByMe: false,
-            replyCount: 0
+            replyCount: 0,
+            authorID: userID
         )
     }
 
@@ -288,6 +305,7 @@ extension SupabaseHuddleRepository {
 
     func loadPromptReplies(responseID: UUID) async throws -> [HuddlePromptReply] {
         let userID = try await currentUserID()
+        let blocked = (try? await blockedAuthorIDs()) ?? []
         let rows: [PromptReplyRow] = try await connectedClient()
             .from("huddle_response_replies")
             .select("id,author_id,body,created_at")
@@ -301,8 +319,12 @@ extension SupabaseHuddleRepository {
                 id: id,
                 body: row.body,
                 createdAt: HuddleTimestamp.date(from: row.createdAt),
-                isMine: row.authorID == userID
+                isMine: row.authorID == userID,
+                authorID: row.authorID
             )
+        }.filter { reply in
+            guard let authorID = reply.authorID else { return true }
+            return !blocked.contains(authorID)
         }
     }
 

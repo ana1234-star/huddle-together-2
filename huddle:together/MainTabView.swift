@@ -82,6 +82,7 @@ struct ProfileView: View {
     @State private var showsName = true
     @State private var notices = HuddleNotificationPrefs()
     @State private var confirmDelete = false
+    @State private var showingPrivacy = false
     @State private var status = ""
 
     var body: some View {
@@ -125,6 +126,9 @@ struct ProfileView: View {
                 Text("Notifications")
                     .font(HuddleTheme.section)
                     .padding(.top, 4)
+                Text("These choices stay on this phone. Huddle does not send phone alerts.")
+                    .font(.caption)
+                    .foregroundStyle(HuddleTheme.muted)
                 noticeToggle("Comments and replies", isOn: $notices.comments)
                 noticeToggle("Huddle activity", isOn: $notices.huddleActivity)
                 noticeToggle("Daily prompts", isOn: $notices.dailyPrompts)
@@ -144,6 +148,9 @@ struct ProfileView: View {
                 profileGroup("Reports to review", detail: "Reports on forums you created show up here.")
                 profileGroup("Joined forums", names: communities.joinedForums.map(\.name))
                 profileGroup("Joined huddles", names: communities.joinedHuddles.map(\.name))
+                Button("Privacy") { showingPrivacy = true }
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(HuddleTheme.ink)
                 Button("Sign out") { Task { await session.signOut() } }
                     .font(.body.weight(.semibold))
                     .foregroundStyle(Color(red: 0.62, green: 0.28, blue: 0.18))
@@ -155,6 +162,9 @@ struct ProfileView: View {
         .onAppear(perform: loadDraft)
         .onChange(of: photoItem) { _, item in
             Task { await loadPhoto(item) }
+        }
+        .sheet(isPresented: $showingPrivacy) {
+            PrivacyPolicyView()
         }
         .alert("Delete Account", isPresented: $confirmDelete) {
             Button("Cancel", role: .cancel) {}
@@ -364,6 +374,34 @@ struct ProfileEditor: View {
                 }
                 .buttonStyle(.bordered)
                 .tint(selection.wrappedValue.contains(option) ? HuddleTheme.orange : HuddleTheme.muted)
+            }
+        }
+    }
+}
+
+/// The privacy explanation a student can open from Profile.
+struct PrivacyPolicyView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("Huddle: Together stores your account email, profile, posts, and photos so the campus features work. Forum posts are shown without your name. Reports are saved and emailed to the Huddle review inbox. If you block someone, their posts are hidden from you and they are not told.")
+                    Text("Notification choices stay on this phone. The app does not send phone alerts.")
+                    Text("Delete Account removes your account and the messages you sent. Photos you pick stay with your profile until you delete the account or change the photo.")
+                }
+                .font(HuddleTheme.body)
+                .foregroundStyle(HuddleTheme.ink)
+                .padding(24)
+            }
+            .huddleScreen()
+            .navigationTitle("Privacy")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
             }
         }
     }

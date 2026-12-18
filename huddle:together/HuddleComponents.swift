@@ -260,3 +260,39 @@ struct StarterPromptCard: View {
         }
     }
 }
+
+private struct BlockConfirmation: ViewModifier {
+    @EnvironmentObject private var communities: CommunityDirectory
+    @Binding var isPresented: Bool
+    let userID: UUID?
+    let subject: String
+
+    func body(content: Content) -> some View {
+        content.alert("Block this person?", isPresented: $isPresented) {
+            Button("Cancel", role: .cancel) {}
+            Button("Block", role: .destructive) {
+                Task {
+                    if let userID {
+                        _ = await communities.block(userID: userID)
+                    } else {
+                        _ = await communities.blockAuthor(subject: subject)
+                    }
+                }
+            }
+        } message: {
+            Text("You will stop seeing what they post. They are not told.")
+        }
+    }
+}
+
+extension View {
+    /// Confirms, then hides posts from the author of one item.
+    /// - Parameters:
+    ///   - isPresented: Whether the confirmation is showing.
+    ///   - userID: The author, when the screen already knows it.
+    ///   - subject: A kind and id used when the author id is still on the server.
+    /// - Returns: The view with the block confirmation attached.
+    func blockConfirmation(isPresented: Binding<Bool>, userID: UUID?, subject: String) -> some View {
+        modifier(BlockConfirmation(isPresented: isPresented, userID: userID, subject: subject))
+    }
+}

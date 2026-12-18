@@ -44,6 +44,8 @@ struct ForumPost: Identifiable, Equatable {
     let likeCount: Int
     let likedByMe: Bool
     let commentCount: Int
+    /// Kept off screen. Used only so Block can hide this author's posts.
+    let authorID: UUID?
 }
 
 /// An anonymous comment or reply on a forum post.
@@ -54,6 +56,8 @@ struct ForumComment: Identifiable, Equatable {
     let body: String
     let createdAt: Date?
     let isMine: Bool
+    /// Kept off screen. Used only so Block can hide this author's comments.
+    let authorID: UUID?
 }
 
 /// Categories a student can choose when creating a forum.

@@ -24,6 +24,8 @@ final class CommunityDirectory: ObservableObject {
     @Published var releasedResponses: [HuddlePromptResponse] = []
     @Published var weekVotes: [HuddleVoteTotal] = []
     @Published var pendingInviteID: String?
+    /// Increases after a block so open screens can reload.
+    @Published var blockRevision = 0
 
     private let repository: HuddleRepository
 
@@ -73,7 +75,7 @@ final class CommunityDirectory: ObservableObject {
             forumStatus = "Forums could not be loaded. Pull down to try again."
         }
         do {
-            homeForumPosts = try await repository.loadForumHome()
+            homeForumPosts = await hidingBlocked(try await repository.loadForumHome(), authorID: \.authorID)
         } catch {
             communityLog.error("Forum home feed failed: \(error.localizedDescription, privacy: .public)")
             homeForumPosts = []
@@ -329,7 +331,7 @@ final class CommunityDirectory: ObservableObject {
     /// - Returns: Anonymous posts, newest first.
     /// - Throws: A database error when the posts cannot be read.
     func posts(in forumID: UUID) async throws -> [ForumPost] {
-        try await repository.loadForumPosts(forumID: forumID)
+        await hidingBlocked(try await repository.loadForumPosts(forumID: forumID), authorID: \.authorID)
     }
 
     /// Loads comments on one post.
@@ -337,7 +339,53 @@ final class CommunityDirectory: ObservableObject {
     /// - Returns: Anonymous comments in chronological order.
     /// - Throws: A database error when comments cannot be read.
     func comments(on postID: UUID) async throws -> [ForumComment] {
-        try await repository.loadForumComments(postID: postID)
+        await hidingBlocked(try await repository.loadForumComments(postID: postID), authorID: \.authorID)
+    }
+
+    /// Blocks a known author and reloads the lists that show their posts.
+    /// - Parameter userID: The author to hide.
+    /// - Returns: True when the block was saved.
+    func block(userID: UUID) async -> Bool {
+        await saveBlock {
+            try await repository.block(userID: userID)
+        }
+    }
+
+    /// Blocks the author of one post, comment, message, or reply.
+    /// - Parameter subject: A kind and id, such as `forum_post:<uuid>`.
+    /// - Returns: True when the block was saved.
+    func blockAuthor(subject: String) async -> Bool {
+        await saveBlock {
+            try await repository.blockAuthor(subject: subject)
+        }
+    }
+
+    /// Drops items written by someone the student has blocked.
+    /// - Parameters:
+    ///   - items: The loaded rows.
+    ///   - authorID: How to read the author from one row.
+    /// - Returns: Rows that should still be shown.
+    private func hidingBlocked<Item>(_ items: [Item], authorID: (Item) -> UUID?) async -> [Item] {
+        let blocked = (try? await repository.blockedAuthorIDs()) ?? []
+        guard !blocked.isEmpty else { return items }
+        return items.filter { item in
+            guard let authorID = authorID(item) else { return true }
+            return !blocked.contains(authorID)
+        }
+    }
+
+    private func saveBlock(_ action: () async throws -> Void) async -> Bool {
+        do {
+            try await action()
+            blockRevision += 1
+            await refresh()
+            forumStatus = nil
+            return true
+        } catch {
+            communityLog.error("Block failed: \(error.localizedDescription, privacy: .public)")
+            forumStatus = "That person could not be blocked."
+            return false
+        }
     }
 
     /// Saves a comment or reply from a forum member.

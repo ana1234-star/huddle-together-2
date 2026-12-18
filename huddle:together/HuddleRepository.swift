@@ -302,4 +302,19 @@ protocol HuddleRepository: AnyObject {
     ///   - reason: The selected reason and any extra detail.
     /// - Throws: An error when the review email cannot be sent.
     func emailReport(id: UUID, subject: String, reason: String) async throws
+
+    /// People the signed-in student has blocked.
+    /// - Returns: Author ids whose posts should stay hidden.
+    /// - Throws: A database error when the block list cannot be read.
+    func blockedAuthorIDs() async throws -> Set<UUID>
+
+    /// Hides future posts from one person. They are not notified.
+    /// - Parameter userID: The author to block.
+    /// - Throws: A database error when the block cannot be saved.
+    func block(userID: UUID) async throws
+
+    /// Blocks the author of one saved post, comment, message, or reply.
+    /// - Parameter subject: A kind and id, such as `forum_post:<uuid>`.
+    /// - Throws: A database error when that author cannot be blocked.
+    func blockAuthor(subject: String) async throws
 }

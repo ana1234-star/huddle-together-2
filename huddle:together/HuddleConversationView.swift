@@ -12,6 +12,7 @@ struct HuddleConversationView: View {
     @State private var showingShare = false
     @State private var reporting = false
     @State private var reportingMessage: HuddleMessage?
+    @State private var blockingMessage: HuddleMessage?
     @State private var editingMessage: HuddleMessage?
 
     private var huddle: CampusHuddle? {
@@ -70,6 +71,17 @@ struct HuddleConversationView: View {
         .navigationTitle(huddle?.name ?? "Huddle")
         .navigationBarTitleDisplayMode(.inline)
         .task { await reload() }
+        .onChange(of: communities.blockRevision) { _, _ in
+            Task { await reload() }
+        }
+        .blockConfirmation(
+            isPresented: Binding(
+                get: { blockingMessage != nil },
+                set: { if !$0 { blockingMessage = nil } }
+            ),
+            userID: blockingMessage?.authorID,
+            subject: "huddle_message:\(blockingMessage?.id.uuidString ?? "")"
+        )
         .sheet(isPresented: $showingShare) {
             ActivityShare(text: inviteText)
         }
@@ -141,6 +153,9 @@ struct HuddleConversationView: View {
                     }
                 }
                 Button("Report") { reportingMessage = message }
+                if !message.isMine {
+                    Button("Block") { blockingMessage = message }
+                }
             }
             .font(.caption.weight(.semibold))
             Text(message.text)
@@ -195,6 +210,7 @@ struct ReleasedResponseCard: View {
     @State private var showingReport = false
     @State private var showingEdit = false
     @State private var confirmDelete = false
+    @State private var confirmBlock = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -247,8 +263,16 @@ struct ReleasedResponseCard: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(HuddleTheme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .blockConfirmation(
+            isPresented: $confirmBlock,
+            userID: response.authorID,
+            subject: "huddle_response:\(response.id.uuidString)"
+        )
         .confirmationDialog("Response", isPresented: $showingMenu, titleVisibility: .hidden) {
             Button("Report response") { showingReport = true }
+            if !response.isMine {
+                Button("Block") { confirmBlock = true }
+            }
             if response.isMine {
                 Button("Edit response") { showingEdit = true }
                 Button("Delete response", role: .destructive) { confirmDelete = true }
@@ -286,6 +310,7 @@ struct PromptRepliesView: View {
     @State private var errorMessage: String?
     @State private var editing: HuddlePromptReply?
     @State private var reportingReply: HuddlePromptReply?
+    @State private var blockingReply: HuddlePromptReply?
 
     var body: some View {
         NavigationStack {
@@ -319,6 +344,7 @@ struct PromptRepliesView: View {
                                 .foregroundStyle(HuddleTheme.muted)
                             } else {
                                 Button("Report") { reportingReply = reply }
+                                Button("Block") { blockingReply = reply }
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(HuddleTheme.muted)
                             }
@@ -345,6 +371,17 @@ struct PromptRepliesView: View {
             .huddleScreen()
             .navigationTitle("Replies")
             .task { await reload() }
+            .onChange(of: communities.blockRevision) { _, _ in
+                Task { await reload() }
+            }
+            .blockConfirmation(
+                isPresented: Binding(
+                    get: { blockingReply != nil },
+                    set: { if !$0 { blockingReply = nil } }
+                ),
+                userID: blockingReply?.authorID,
+                subject: "huddle_reply:\(blockingReply?.id.uuidString ?? "")"
+            )
             .sheet(item: $reportingReply) { reply in
                 ReportSheet(subject: "huddle_reply:\(reply.id.uuidString)", title: "Report reply")
             }

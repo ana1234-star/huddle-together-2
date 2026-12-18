@@ -173,6 +173,7 @@ final class SupabaseHuddleRepository: HuddleRepository {
             .order("sort_order")
             .execute()
             .value
+        let blocked = (try? await blockedAuthorIDs()) ?? []
         let replies: [StarterResponseRow] = try await client
             .from("starter_responses")
             .select("id,prompt_id,author_id,author_name,body,created_at")
@@ -187,8 +188,12 @@ final class SupabaseHuddleRepository: HuddleRepository {
                     authorName: reply.authorName,
                     body: reply.body,
                     createdAt: HuddleTimestamp.date(from: reply.createdAt),
-                    isMine: reply.authorID == userID
+                    isMine: reply.authorID == userID,
+                    authorID: reply.authorID
                 )
+            }.filter { response in
+                guard let authorID = response.authorID else { return true }
+                return !blocked.contains(authorID)
             }
             return StarterPrompt(
                 id: prompt.id,

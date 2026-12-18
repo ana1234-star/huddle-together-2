@@ -9,6 +9,7 @@ struct StarterPromptDetail: View {
     @State private var sending = false
     @State private var reportingPrompt = false
     @State private var reportingReply: StarterResponse?
+    @State private var blockingReply: StarterResponse?
 
     private var prompt: StarterPrompt? {
         communities.prompts.first { $0.id == promptID }
@@ -92,6 +93,14 @@ struct StarterPromptDetail: View {
             .sheet(item: $reportingReply) { reply in
                 ReportSheet(subject: "prompt_reply:\(reply.id.uuidString)", title: "Report reply")
             }
+            .blockConfirmation(
+                isPresented: Binding(
+                    get: { blockingReply != nil },
+                    set: { if !$0 { blockingReply = nil } }
+                ),
+                userID: blockingReply?.authorID,
+                subject: "prompt_reply:\(blockingReply?.id.uuidString ?? "")"
+            )
         }
     }
 
@@ -112,6 +121,7 @@ struct StarterPromptDetail: View {
                 .foregroundStyle(HuddleTheme.muted)
             } else {
                 Button("Report") { reportingReply = response }
+                Button("Block") { blockingReply = response }
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(HuddleTheme.muted)
             }

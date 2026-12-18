@@ -270,6 +270,7 @@ private struct ForumFeedRow: Decodable {
     let likeCount: Int
     let likedByMe: Bool
     let commentCount: Int
+    let authorID: UUID?
 
     enum CodingKeys: String, CodingKey {
         case id, body
@@ -281,6 +282,7 @@ private struct ForumFeedRow: Decodable {
         case likeCount = "like_count"
         case likedByMe = "liked_by_me"
         case commentCount = "comment_count"
+        case authorID = "author_id"
     }
 
     var post: ForumPost {
@@ -294,7 +296,8 @@ private struct ForumFeedRow: Decodable {
             isMine: isMine,
             likeCount: likeCount,
             likedByMe: likedByMe,
-            commentCount: commentCount
+            commentCount: commentCount,
+            authorID: authorID
         )
     }
 }
@@ -308,6 +311,7 @@ private struct ForumPostRow: Decodable {
     let likeCount: Int
     let likedByMe: Bool
     let commentCount: Int
+    let authorID: UUID?
 
     enum CodingKeys: String, CodingKey {
         case id, body
@@ -317,6 +321,7 @@ private struct ForumPostRow: Decodable {
         case likeCount = "like_count"
         case likedByMe = "liked_by_me"
         case commentCount = "comment_count"
+        case authorID = "author_id"
     }
 
     func post(name: String, slug: String) -> ForumPost {
@@ -330,7 +335,8 @@ private struct ForumPostRow: Decodable {
             isMine: isMine,
             likeCount: likeCount,
             likedByMe: likedByMe,
-            commentCount: commentCount
+            commentCount: commentCount,
+            authorID: authorID
         )
     }
 }
@@ -342,6 +348,7 @@ private struct ForumCommentRow: Decodable {
     let body: String
     let createdAt: String
     let isMine: Bool
+    let authorID: UUID?
 
     enum CodingKeys: String, CodingKey {
         case id, body
@@ -349,6 +356,7 @@ private struct ForumCommentRow: Decodable {
         case parentID = "parent_id"
         case createdAt = "created_at"
         case isMine = "is_mine"
+        case authorID = "author_id"
     }
 
     var comment: ForumComment {
@@ -358,7 +366,8 @@ private struct ForumCommentRow: Decodable {
             parentID: parentID,
             body: body,
             createdAt: HuddleTimestamp.date(from: createdAt),
-            isMine: isMine
+            isMine: isMine,
+            authorID: authorID
         )
     }
 }
